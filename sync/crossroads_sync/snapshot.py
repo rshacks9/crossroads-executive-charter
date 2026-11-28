@@ -37,6 +37,31 @@ ROUTE_KINDS = ("scheduled", "cargo", "charter", "training", "vfr", "repositionin
 SOURCES = ("vamsys", "preview", "sample")
 
 
+# The fields build_snapshot reads from each raw collection. fetch.validate_raw checks the shape of every
+# one of them before a live snapshot is built (a test keeps the two tables in step).
+RAW_FIELDS: dict[str, set[str]] = {
+    "airports": {"id", "icao", "iata", "name", "country", "latitude", "longitude", "base"},
+    "fleet": {"id", "code", "hide_in_phoenix", "type", "name", "max_pax", "max_cargo", "weight_unit", "image_url",
+              "image_attribution", "image_linkback"},
+    "aircraft": {"registration", "hide_in_phoenix"},
+    "routes": {"hidden", "departure_id", "arrival_id", "fleet_ids", "service_days", "tag", "type", "flight_number",
+               "callsign", "flight_distance", "flight_length", "departure_time", "start_date", "end_date",
+               "startDate", "endDate"},
+    "hubs": {"order", "name", "airport_ids", "default", "pilots_count"},
+    "ranks": {"level", "name", "abbreviation", "honorary_rank", "hours", "pireps", "points", "description", "image",
+              "regular_pilots_count"},
+    "events": {"name", "start", "end", "tags", "subtype", "type", "description", "image", "registration_required",
+               "registration_count", "points"},
+    "flight_map": {"departureAirport", "arrivalAirport", "booking", "aircraft", "progress", "pilot", "bookingId"},
+    "pireps": {"id", "status", "departure_airport_id", "arrival_airport_id", "flight_length", "landing_time",
+               "on_blocks_time", "callsign", "flight_number", "fleet_id", "landing_rate", "booking_id"},
+}
+
+
+class SnapshotInvalid(Exception):
+    """The produced snapshot fails validate_snapshot(), the schema check of the public snapshot."""
+
+
 # --------------------------------------------------------------------------- scalar helpers
 
 
@@ -567,4 +592,47 @@ def build_snapshot(
         "events": _events(_dicts(raw.get("events")), now),
         "recent_flights": recent,
         "airports": dict(sorted(airports.used.items())),
+        # Set by the CLI when a live run publishes the last good snapshot or the preview instead.
+        "fallback_since": None,
     }
+
+
+_TOP_LEVEL: dict[str, type | tuple[type, ...]] = {
+    "schema": str, "source": str, "generated_at": str, "unavailable": list, "airline": dict, "stats": dict,
+    "live": list, "fleet": list, "routes": list, "hubs": list, "ranks": list, "events": list,
+    "recent_flights": list, "airports": dict,
+}
+
+
+def validate_snapshot(snapshot: Any) -> None:
+    """Check a snapshot against the public schema before it is published. Raises SnapshotInvalid."""
+    def fail(reason: str) -> None:
+        raise SnapshotInvalid(reason)
+
+    if not isinstance(snapshot, dict):
+        fail("not an object")
+    for key, kind in _TOP_LEVEL.items():
+        if not isinstance(snapshot.get(key), kind):
+            fail(key)
+    if snapshot["schema"] != SCHEMA:
+        fail("schema")
+    if snapshot["source"] not in SOURCES:
+        fail("source")
+    if timestamp(snapshot["generated_at"]) is None:
+        fail("generated_at")
+    if snapshot.get("fallback_since") is not None and timestamp(snapshot.get("fallback_since")) is None:
+        fail("fallback_since")
+    if not isinstance(snapshot["airline"].get("name"), str) or not isinstance(snapshot["airline"].get("divisions"), list):
+        fail("airline")
+    for name in ("live", "fleet", "routes", "hubs", "ranks", "events", "recent_flights"):
+        if not all(isinstance(item, dict) for item in snapshot[name]):
+            fail(name)
+    if not all(isinstance(f.get("code"), str) and isinstance(f.get("registrations"), list) for f in snapshot["fleet"]):
+        fail("fleet")
+    for route in snapshot["routes"]:
+        if not (isinstance(route.get("from"), str) and isinstance(route.get("to"), str) and isinstance(route.get("types"), list)):
+            fail("routes")
+    if not all(isinstance(h.get("airports"), list) for h in snapshot["hubs"]):
+        fail("hubs")
+    if not all(isinstance(a, dict) and isinstance(a.get("icao"), str) for a in snapshot["airports"].values()):
+        fail("airports")

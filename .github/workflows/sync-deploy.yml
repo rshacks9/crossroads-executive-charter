@@ -45,21 +45,25 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
-      # Credentials live only in repository secrets and only this step sees them. If the secrets
-      # are missing the build ships the "preview": the real schedule mirrored from vAMSYS, with no
-      # live flights or statistics. If vAMSYS fails, the job fails and the previous site stays live.
+      # Credentials live only in repository secrets and only this step sees them. Live mode runs only
+      # when the repository variable LIVE_SYNC is 1 and both secrets exist; otherwise the build ships the
+      # "preview": the planned schedule, with no live flights or statistics. If vAMSYS fails or returns
+      # an incomplete airline, the build retries once, then ships the last good live snapshot or the
+      # preview and logs a warning; the deploy never fails on vAMSYS. A bug in our own code still fails
+      # the run.
       - name: Pull vAMSYS snapshot
         working-directory: sync
         env:
           VAMSYS_CLIENT_ID: ${{ secrets.VAMSYS_CLIENT_ID }}
           VAMSYS_CLIENT_SECRET: ${{ secrets.VAMSYS_CLIENT_SECRET }}
         run: |
-          if [ -n "$VAMSYS_CLIENT_ID" ] && [ -n "$VAMSYS_CLIENT_SECRET" ]; then
-            python -B -m crossroads_sync --config ../site.config.json --output ../site/public/data/snapshot.json
+          if [ "${{ vars.LIVE_SYNC }}" = "1" ] && [ -n "$VAMSYS_CLIENT_ID" ] && [ -n "$VAMSYS_CLIENT_SECRET" ]; then
+            python -B -m crossroads_sync --fallback-preview --config ../site.config.json --output ../site/public/data/snapshot.json
           else
-            echo "::notice::VAMSYS_CLIENT_ID/SECRET not set; deploying the schedule preview"
+            echo "::notice::live vAMSYS sync is off (LIVE_SYNC or the API secrets not set); deploying the schedule preview"
             python -B -m crossroads_sync --preview --config ../site.config.json --output ../site/public/data/snapshot.json
           fi
+          echo "source=$(python -c 'import json;print(json.load(open("../site/public/data/snapshot.json"))["source"])')" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build site
         working-directory: site

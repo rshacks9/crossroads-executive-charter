@@ -1,10 +1,17 @@
 """Write the public site snapshot.
 
-    python -B -m crossroads_sync --config ../site.config.json --output ../site/public/data/snapshot.json
+    python -B -m crossroads_sync --fallback-preview --config ../site.config.json --output ../site/public/data/snapshot.json
+    python -B -m crossroads_sync --preview --config ../site.config.json --output ../site/public/data/snapshot.json
     python -B -m crossroads_sync --sample --config ../site.config.json --output ../site/public/data/snapshot.json
 
 Live mode reads VAMSYS_CLIENT_ID and VAMSYS_CLIENT_SECRET from the environment (VAMSYS_BASE_URL is
 optional). Output is printed as counts only: no names, URLs, tokens or response bodies.
+
+With --fallback-preview, live mode never fails the deploy because of vAMSYS. If vAMSYS errors, answers
+with a payload our code does not read, or returns an airline that looks half-built, the sync retries
+once (only for timeouts, connection errors, HTTP 429 and 5xx), then republishes the last good live
+snapshot (if it is under ``last_good.max_age_h`` hours old), then the schedule preview, flagged with
+``unavailable: ["vamsys"]``. A bug in our own code still fails the run.
 """
 
 from __future__ import annotations
@@ -14,14 +21,24 @@ import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timezone
+import time
+import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .snapshot import build_snapshot
+from . import SCHEMA
+from .snapshot import SnapshotInvalid, build_snapshot, timestamp, validate_snapshot
 
 SAMPLE_RAW = Path(__file__).with_name("sample_raw.json")
 PREVIEW_RAW = Path(__file__).with_name("preview_raw.json")
+RETRY_DELAY_S = 30
+LAST_GOOD_TIMEOUT_S = 15
+LAST_GOOD_MAX_BYTES = 8 * 1024 * 1024
+
+
+class IncompleteLive(Exception):
+    """vAMSYS answered, but the airline looks half-built (no routes, missing fleets or bases)."""
 
 
 def write_atomic(path: Path, document: dict[str, Any], *, compact: bool = False) -> None:
@@ -58,31 +75,158 @@ def run_live(site: dict[str, Any], now: datetime) -> tuple[dict[str, Any], list[
     return fetch_raw(client, now=now, page_size=page_size)
 
 
+def live_gap(snapshot: dict[str, Any], site: dict[str, Any], expected: dict[str, Any]) -> str | None:
+    """Why a live snapshot looks half-built, or None. The thresholds come from the committed preview
+    (``expected``, built with the same rules at the same moment), never from typed counts."""
+    gate = site.get("live_gate") if isinstance(site.get("live_gate"), dict) else {}
+    try:
+        ratio = float(gate.get("route_ratio", 0.95))
+    except (TypeError, ValueError):
+        ratio = 0.95
+    ratio = min(max(ratio, 0.0), 1.0)
+    if not snapshot["routes"] or len(snapshot["routes"]) < int(ratio * len(expected["routes"])):
+        return "routes"
+    if not snapshot["fleet"] or len(snapshot["fleet"]) < len(expected["fleet"]):
+        return "fleet"
+    if not any(hub["airports"] for hub in snapshot["hubs"]):
+        return "hubs"
+    wanted = gate.get("base_airports")
+    need = {a for a in wanted if isinstance(a, str)} if isinstance(wanted, list) else set()
+    if need and not need <= {a for hub in snapshot["hubs"] for a in hub["airports"]}:
+        return "bases"
+    return None
+
+
+def live_attempt(site: dict[str, Any], now: datetime, expected: dict[str, Any]) -> dict[str, Any]:
+    raw, unavailable = run_live(site, now)  # fetch_raw checks the payload shape before it returns
+    snapshot = build_snapshot(raw, site, now=now, source="vamsys", unavailable=unavailable)
+    problem = live_gap(snapshot, site, expected)
+    if problem:
+        raise IncompleteLive(problem)
+    validate_snapshot(snapshot)
+    return snapshot
+
+
+def retryable(error: BaseException) -> bool:
+    """A second try can help only with a timeout, a dropped connection, HTTP 429 or a 5xx. Decided by
+    class and status code, never by message text."""
+    from vamsys.client import ResponseError, TransportError
+
+    if isinstance(error, TransportError):
+        return True
+    if isinstance(error, ResponseError):
+        status = getattr(error, "status", None)
+        return isinstance(status, int) and (status == 429 or 500 <= status <= 599)
+    return False
+
+
+def fetch_deployed(site: dict[str, Any]) -> dict[str, Any] | None:
+    """The snapshot the site serves now (``last_good.url``), or None if it cannot be read."""
+    settings = site.get("last_good") if isinstance(site.get("last_good"), dict) else {}
+    url = settings.get("url")
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "crossroads-site-sync", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(request, timeout=LAST_GOOD_TIMEOUT_S) as response:  # https only, checked above
+            body = response.read(LAST_GOOD_MAX_BYTES + 1)
+        if len(body) > LAST_GOOD_MAX_BYTES:
+            return None
+        document = json.loads(body.decode("utf-8"))
+    except Exception:  # an unreachable or odd deployed file only means there is no last good snapshot
+        return None
+    return document if isinstance(document, dict) else None
+
+
+def last_good(deployed: dict[str, Any] | None, site: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The deployed snapshot, if it is fresh live data: same schema, ``source: "vamsys"``, generated
+    within ``last_good.max_age_h`` hours and still valid. ``generated_at`` is kept, so the site's stale
+    banner tells visitors how old it is, and a chain of reuses ages out to the preview."""
+    if not deployed or deployed.get("schema") != SCHEMA or deployed.get("source") != "vamsys":
+        return None
+    settings = site.get("last_good") if isinstance(site.get("last_good"), dict) else {}
+    max_age = settings.get("max_age_h", 6)
+    if isinstance(max_age, bool) or not isinstance(max_age, (int, float)) or max_age <= 0:
+        return None
+    generated = timestamp(deployed.get("generated_at"))
+    if generated is None:
+        return None
+    age = now - datetime.strptime(generated, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if age < timedelta(0) or age > timedelta(hours=float(max_age)):
+        return None
+    try:
+        validate_snapshot(deployed)
+    except SnapshotInvalid:
+        return None
+    return dict(deployed)
+
+
+def previous_fallback_since(deployed: dict[str, Any] | None) -> str | None:
+    """When the current unbroken run of fallbacks started, from the deployed snapshot."""
+    return timestamp(deployed.get("fallback_since")) if deployed else None
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crossroads_sync")
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sample", action="store_true", help="use bundled fictional test data, no network")
-    mode.add_argument("--preview", action="store_true", help="use the real schedule mirror (preview_raw.json), no network")
+    mode.add_argument("--preview", action="store_true", help="use the schedule preview (preview_raw.json), no network")
+    parser.add_argument("--fallback-preview", action="store_true",
+                        help="in live mode, publish the last good live snapshot or the preview if vAMSYS fails or looks incomplete")
     args = parser.parse_args(argv)
 
     site = json.loads(args.config.read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc)
+    published = "sample" if args.sample else "preview"
     if args.sample or args.preview:
         source_file, source = (SAMPLE_RAW, "sample") if args.sample else (PREVIEW_RAW, "preview")
         raw = json.loads(source_file.read_text(encoding="utf-8"))
         snapshot = build_snapshot(raw, site, now=now, source=source)
+        validate_snapshot(snapshot)  # our own data: a failure here is a crash, not a fallback
     else:
         from vamsys.client import VamsysError
 
+        from .fetch import PayloadShapeError
+
+        # Only vAMSYS problems fall back. Anything else (TypeError, KeyError, ...) is a bug in our code:
+        # the run fails, nothing deploys, and the previous site stays up.
+        fallback_errors = (VamsysError, PayloadShapeError, IncompleteLive, SnapshotInvalid)
+        preview_raw = json.loads(PREVIEW_RAW.read_text(encoding="utf-8"))
+        expected = build_snapshot(preview_raw, site, now=now, source="preview")
+        error: BaseException | None = None
         try:
-            raw, unavailable = run_live(site, now)
-        except VamsysError as error:
+            snapshot = live_attempt(site, now, expected)
+        except fallback_errors as first:
+            error = first
+            if retryable(first):
+                time.sleep(RETRY_DELAY_S)
+                try:
+                    snapshot, error = live_attempt(site, now, expected), None
+                except fallback_errors as second:
+                    error = second
+        if error is not None:
             # Class name only: messages may echo status details we do not want in CI logs.
             print(f"status=error category={type(error).__name__}", file=sys.stderr)
-            return 2
-        snapshot = build_snapshot(raw, site, now=now, source="vamsys", unavailable=unavailable)
+            if not args.fallback_preview:
+                return 2
+            deployed = fetch_deployed(site)
+            reused = last_good(deployed, site, now)
+            if reused is not None:
+                print("::warning::live vAMSYS sync unavailable; republishing the last good live snapshot", file=sys.stderr)
+                snapshot, published = reused, "last_good"
+            else:
+                print("::warning::live vAMSYS sync unavailable; publishing the schedule preview", file=sys.stderr)
+                snapshot = build_snapshot(preview_raw, site, now=now, source="preview", unavailable=["vamsys"])
+                validate_snapshot(snapshot)
+            snapshot["fallback_since"] = previous_fallback_since(deployed) or _iso(now)
+        else:
+            published = "vamsys"
 
     write_atomic(args.output, snapshot)
 
@@ -95,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "status=ok source={source} live={live} fleet={fleet} routes={routes} hubs={hubs} "
         "events={events} recent={recent} unavailable={unavailable}".format(
-            source=snapshot["source"],
+            source=published,
             live=len(snapshot["live"]),
             fleet=len(snapshot["fleet"]),
             routes=len(snapshot["routes"]),

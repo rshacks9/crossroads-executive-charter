@@ -25,6 +25,17 @@
    "note": "CRX121 KTYQ-KBDL, 11 Nov 2026, setup test flight"
   }
  ],
+ "live_gate": {
+  "route_ratio": 0.95,
+  "base_airports": [
+   "KIND",
+   "KTYQ"
+  ]
+ },
+ "last_good": {
+  "url": "https://flycrossroads.com/data/snapshot.json",
+  "max_age_h": 6
+ },
  "divisions": [
   {
    "name": "Executive",
