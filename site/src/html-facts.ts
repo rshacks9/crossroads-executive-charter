@@ -72,11 +72,12 @@ export function homeTitle(name?: string | null): string {
 /**
  * Search-result description of the site (the meta description of the home page). Kept within 160
  * characters. It invites pilots to join only while registration is open (join_url set). While the
- * schedule is planned (not yet compared with what vAMSYS holds), it states no count and says the
- * airline is forming: counts are claimed only once they have been read back.
+ * schedule is planned (not yet compared with what vAMSYS holds), it states no count and says
+ * "Planned schedule." where it would say the airline flies: counts are claimed only once they have
+ * been read back.
  */
 export function siteDescription(counts: SiteCounts | null, open = false, planned = false): string {
-  const end = open ? "Join on vAMSYS." : planned ? "Forming on vAMSYS." : "Flies on vAMSYS.";
+  const end = open ? "Join on vAMSYS." : planned ? "Planned schedule." : "Flies on vAMSYS.";
   if (!counts || planned) {
     return `A fictional flight-sim virtual airline from Indianapolis: light jets to the A380 and 777F in executive, charter, sports and cargo divisions. ${end}`;
   }

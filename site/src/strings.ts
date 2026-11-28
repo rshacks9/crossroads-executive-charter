@@ -17,6 +17,10 @@ export const DISCLOSURE =
 /** S.TRACKING_START */
 export const TRACKING_START = "Start Pegasus tracking before engine start.";
 
+/** S.FUEL_RULE */
+export const FUEL_RULE =
+  "Plan fuel to your destination, then to an alternate, then 45 minutes at normal cruise. This mirrors the US IFR fuel rule, 14 CFR 91.167. In SimBrief, choose an alternate and set the reserve fuel to 45 minutes.";
+
 /**
  * The 30-day activity sentence (S.ACTIVITY_30) is not in the pages build yet, so it is null and the site
  * shows the free line alone. The bare "No activity requirement." is never shown on its own.

@@ -1,14 +1,20 @@
 // The static page stubs (/join/, /privacy/, /handbook/) built from index.html as the build fills it.
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "./data";
 import { fillHtmlFacts, htmlFacts } from "./html-facts";
+import { FREE } from "./strings";
 import { SITE_URL, STUB_PAGES, sitemapXml, stubHtml } from "./stubs";
 
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 
 const { ROUTES } = await import("./App");
+const { PilotsPage } = await import("./pages");
+const { HandbookPage } = await import("./info");
+const { PRIVACY_PARAGRAPHS, PrivacyPage } = await import("./privacy");
 
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf-8");
 const snapshot: Snapshot = JSON.parse(read("../public/data/snapshot.json"));
@@ -39,10 +45,35 @@ describe("static page stubs", () => {
     }
   });
 
+  it("summarise the page without JavaScript: its lede and section headings, as the app shows them", () => {
+    // React writes an apostrophe as &#x27;, escapeHtml as &#39;.
+    const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
+    const pages: Record<string, string> = {
+      join: text(renderToString(createElement(PilotsPage, { snapshot }))),
+      privacy: text(renderToString(createElement(PrivacyPage))),
+      handbook: text(renderToString(createElement(HandbookPage, { snapshot }))),
+    };
+    expect(STUB_PAGES.find((p) => p.path === "join")?.lede).toBe(FREE);
+    expect(STUB_PAGES.find((p) => p.path === "privacy")?.lede).toBe(PRIVACY_PARAGRAPHS[0]);
+    for (const page of STUB_PAGES) {
+      const noscript = text(head(stubHtml(built, page), /<noscript>([\s\S]*?)<\/noscript>/));
+      const app = pages[page.path] ?? "";
+      expect(app, page.path).not.toBe("");
+      for (const part of [page.lede, ...page.headings]) {
+        expect(noscript, page.path).toContain(part);
+        expect(app, `${page.path}: ${part}`).toContain(part);
+      }
+      expect(page.lede).not.toMatch(/\d/);
+    }
+  });
+
   it("hand the address to the hash router before anything else loads, with absolute asset addresses", () => {
     const html = stubHtml(built, STUB_PAGES[0]!);
     const handOver = html.indexOf('history.replaceState(null, "", "/#/join"');
     expect(handOver).toBeGreaterThan(-1);
+    // The route only: no query string is carried into the app.
+    expect(html).toContain('history.replaceState(null, "", "/#/join");');
+    expect(html).not.toContain("location.search");
     expect(handOver).toBeLessThan(html.indexOf("localStorage"));
     expect(handOver).toBeLessThan(html.indexOf("/assets/index-test.js"));
     expect(html).not.toMatch(/(src|href)="\.\//);

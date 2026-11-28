@@ -6,7 +6,7 @@ import type { Tour } from "./content";
 import { divisionBaseLabel, jumpTo, routeHref, typeHref } from "./explore";
 import { capital, countWords, numberWord } from "./html-facts";
 import { divisionColor } from "./LiveMap";
-import { DivisionDot, EventItem, HOW_TO_JOIN, JoinButton, Leg, NewsCard, PageHeader, SectionHead, openedMonth, registrationOpen, shortName } from "./pages";
+import { DivisionDot, EventItem, HOW_TO_JOIN, JoinButton, LeaderboardLink, Leg, NewsCard, PageHeader, SectionHead, openedMonth, registrationOpen, shortName } from "./pages";
 import type { PageProps } from "./pages";
 
 /** Jump to the section named in the hash query (e.g. #/services?d=cargo) once the page renders. */
@@ -55,6 +55,10 @@ export function ServicesPage({ snapshot }: PageProps) {
   const divisions = snapshot.airline.divisions;
   // One section per division that has a service; the title counts them.
   const kinds = SERVICES.filter((s) => divisions.some((d) => d.name === s.division)).length;
+  // A division's type, route and destination counts only once the schedule has read back from vAMSYS,
+  // counted from the routes with no end date.
+  const counted = countsPublic(snapshot);
+  const undated = undatedRoutes(snapshot.routes);
   return (
     <>
       <PageHeader eyebrow="Divisions & services" title={kinds ? `${capital(countWords(kinds, "kind", "kinds"))} of flying, one airline` : "Divisions and services"} lede="Each division has its own aircraft, routes and character. They share a logbook, a career ladder and an Indianapolis home. The itineraries below are fictional trips built from routes on our real schedule." />
@@ -74,7 +78,7 @@ export function ServicesPage({ snapshot }: PageProps) {
         const division = divisions[index];
         if (!division) return null;
         const types = snapshot.fleet.filter((f) => division.fleets.includes(f.code)).sort((a, b) => division.fleets.indexOf(a.code) - division.fleets.indexOf(b.code));
-        const routes = snapshot.routes.filter((r) => routeInDivision(r, division));
+        const routes = undated.filter((r) => routeInDivision(r, division));
         const destinations = new Set(routes.flatMap((r) => [r.from, r.to]).filter((icao) => icao !== "KTYQ" && icao !== "KIND"));
         return (
           <section key={service.slug} id={`service-${service.slug}`} className="page service" tabIndex={-1} style={{ ["--accent" as string]: divisionColor(index) }}>
@@ -84,15 +88,17 @@ export function ServicesPage({ snapshot }: PageProps) {
                 <h2 className="service__title">{service.headline}</h2>
                 <p className="service__pitch">{service.pitch}</p>
                 <ul className="ticks">{service.points.map((p) => <li key={p}>{withGlex(p, hasFeature(snapshot, "glex"))}</li>)}</ul>
-                <dl className="specs specs--3 service__facts">
-                  <div><dt>Aircraft types</dt><dd>{types.length}</dd></div>
-                  <div><dt>Routes</dt><dd>{routes.length}</dd></div>
-                  <div><dt>Destinations</dt><dd>{destinations.size}</dd></div>
-                </dl>
+                {counted ? (
+                  <dl className="specs specs--3 service__facts">
+                    <div><dt>Aircraft types</dt><dd>{types.length}</dd></div>
+                    <div><dt>Routes</dt><dd>{routes.length}</dd></div>
+                    <div><dt>Destinations</dt><dd>{destinations.size}</dd></div>
+                  </dl>
+                ) : null}
                 <p className="division__types">
                   {types.map((t) => <a key={t.code} className="chip chip--link" href={typeHref(t.code)}>{shortName(t.name)}{FLEET_INFO[t.code] ? ` · ${baseFor(t.code)}` : ""}</a>)}
                 </p>
-                <a className="text-link" href={`#/routes?division=${encodeURIComponent(division.name)}`}>All {routes.length} {division.name} routes →</a>
+                <a className="text-link" href={`#/routes?division=${encodeURIComponent(division.name)}`}>{counted ? `All ${routes.length} ${division.name} routes` : `All ${division.name} routes`} →</a>
               </div>
               <div className="service__itinerary">
                 <h3>{service.itinerary.title}</h3>
@@ -224,6 +230,7 @@ export function CareersPage({ snapshot }: PageProps) {
         {snapshot.airline.pilot_login_url ? <p className="fineprint">Tours are under Events in Phoenix, the <a href={snapshot.airline.pilot_login_url} rel="noopener">vAMSYS pilot portal</a>. Tour dates and points are set in vAMSYS and may change there.</p> : null}
           </>
         ) : null}
+        <LeaderboardLink snapshot={snapshot} />
         <div className="hero__actions">
           <JoinButton snapshot={snapshot} />
           {registrationOpen(snapshot) ? <a className="button button--quiet" href="#/pilots">{HOW_TO_JOIN}</a> : null}
@@ -249,9 +256,13 @@ const HANDBOOK_CONTENTS: [id: string, label: string][] = [
 export function HandbookPage({ snapshot }: PageProps) {
   useScrollToParam("s", "hb-");
   const ktyq = snapshot.fleet.filter((f) => KTYQ_JETS.includes(f.code)).map((f) => shortName(f.name));
+  // Routes per block only once the schedule has read back from vAMSYS, counted from the routes with no end date.
+  const counted = countsPublic(snapshot);
+  const undated = undatedRoutes(snapshot.routes);
   return (
     <>
-      <PageHeader eyebrow="Pilot handbook" title="Standard operating procedures" lede="How we fly at Crossroads. It's short on purpose: the aircraft manuals and SimBrief cover the rest. A shorter version is in the vAMSYS pilot portal under Documents." />
+      {/* The Phoenix Documents copy is not named until the new airline's handbook page exists there. */}
+      <PageHeader eyebrow="Pilot handbook" title="Standard operating procedures" lede="How we fly at Crossroads. It's short on purpose: the aircraft manuals and SimBrief cover the rest." />
       <div className="page handbook">
         <nav className="toc" aria-label="Handbook contents">
           <p className="eyebrow">Contents</p>
@@ -295,11 +306,11 @@ export function HandbookPage({ snapshot }: PageProps) {
               {/* Stacked into cards on phones: the explicit roles keep it a table for assistive technology. */}
               <table className="table" role="table">
                 <caption className="visually-hidden">Flight-number blocks</caption>
-                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Block</th><th scope="col" role="columnheader">Used for</th><th scope="col" role="columnheader">Base</th><th scope="col" className="num" role="columnheader">Routes now</th></tr></thead>
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Block</th><th scope="col" role="columnheader">Used for</th><th scope="col" role="columnheader">Base</th>{counted ? <th scope="col" className="num" role="columnheader">Routes now</th> : null}</tr></thead>
                 <tbody role="rowgroup">
                   {FLIGHT_NUMBER_BLOCKS.map((b) => {
                     const lo = Number(b.block.slice(3, 6));
-                    const count = snapshot.routes.filter((r) => {
+                    const count = undated.filter((r) => {
                       const n = Number((r.callsign ?? "").replace(/^CRX/, ""));
                       return n >= lo && n <= lo + 98;
                     }).length;
@@ -308,7 +319,7 @@ export function HandbookPage({ snapshot }: PageProps) {
                         <td data-label="Block" role="cell"><strong>{b.block}</strong></td>
                         <td data-label="Used for" role="cell">{b.use}</td>
                         <td data-label="Base" role="cell">{b.base}</td>
-                        <td data-label="Routes now" className="num" role="cell">{count}</td>
+                        {counted ? <td data-label="Routes now" className="num" role="cell">{count}</td> : null}
                       </tr>
                     );
                   })}

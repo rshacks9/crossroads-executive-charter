@@ -8,7 +8,8 @@ import type { Charter, Leaderboard, Snapshot } from "./data";
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 
-const { CharterBoard, HomePage, LivePage, charterWindow } = await import("./pages");
+const { CharterBoard, HomePage, LivePage, PilotsPage, boardPhrase, charterWindow } = await import("./pages");
+const { CareersPage } = await import("./info");
 const { LEADERBOARD_CAPTION, LEADERBOARD_CLOSED, LeaderboardPage, sortLeaders } = await import("./leaderboard");
 const { App, ROUTES } = await import("./App");
 
@@ -39,7 +40,11 @@ describe("open and upcoming charters", () => {
     expect(live).toContain("Charters are fictional trips for flight simulation.");
     expect(charterWindow(charter("charter", "CRX1001", null))).toMatch(/^Bookable 1 Dec.* 18:00 UTC to 4 Dec.* 18:00 UTC$/);
     expect(charterWindow({ start: null, end: null })).toBeNull();
-    expect(text(renderToString(<HomePage snapshot={board} />))).toContain("Open and upcoming charters: 2.");
+    // Charters and empty legs are counted apart: an empty leg is not a charter.
+    expect(text(renderToString(<HomePage snapshot={board} />))).toContain("Open and upcoming charters: 1 charter and 1 empty leg.");
+    expect(boardPhrase([charter("charter", "CRX1001", null), charter("charter", "CRX1003", null)])).toBe("2 charters");
+    expect(boardPhrase([charter("empty_leg", "CRX1002", null)])).toBe("1 empty leg");
+    expect(text(renderToString(<PilotsPage snapshot={board} />))).toContain("1 charter and 1 empty leg open for booking now or within 72 hours.");
   });
 });
 
@@ -67,6 +72,16 @@ describe("the public leaderboard", () => {
     expect(gated).toContain(LEADERBOARD_CLOSED);
     expect(gated).not.toContain("CRX0042");
     expect(text(renderToString(<App />))).not.toContain("Leaderboard");
+    // Nothing links it while it is closed.
+    for (const s of [snapshot, { ...open(null), gates: { stats: true, leaderboard: false } }]) {
+      for (const html of [renderToString(<LivePage snapshot={s} />), renderToString(<CareersPage snapshot={s} />)]) expect(html).not.toContain('href="#/leaderboard"');
+    }
+  });
+
+  it("is linked from the Live and Careers pages once its gate is open", () => {
+    for (const html of [renderToString(<LivePage snapshot={open(null)} />), renderToString(<CareersPage snapshot={open(null)} />)]) {
+      expect(html).toContain('<a href="#/leaderboard">leaderboard</a>');
+    }
   });
 
   it("ranks by accepted flights, then hours, by pilot ID only, with the others line and the founder left out", () => {

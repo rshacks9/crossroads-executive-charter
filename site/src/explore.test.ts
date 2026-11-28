@@ -444,8 +444,25 @@ describe("search", () => {
 describe("network stats", () => {
   const stats = networkStats(snapshot);
 
+  it("counts routes with no end date only: a dated special never inflates a figure", () => {
+    const undated = snapshot.routes.filter((r) => !r.end);
+    expect(stats.routes).toBe(undated.length);
+    const first = snapshot.routes[0]!;
+    const special: Route = { ...first, callsign: "CRX999", flight_number: "CX999", start: "2027-02-10T00:00:00Z", end: "2027-02-16T23:59:59Z" };
+    const dated: Snapshot = { ...snapshot, routes: [...snapshot.routes, special] };
+    const withDated = networkStats(dated);
+    expect(withDated.routes).toBe(stats.routes);
+    expect(withDated.byDivision).toEqual(stats.byDivision);
+    expect(withDated.byType).toEqual(stats.byType);
+    expect(withDated.distanceBands).toEqual(stats.distanceBands);
+    expect(withDated.topAirports).toEqual(stats.topAirports);
+    expect(withDated.international).toBe(stats.international);
+    // servedAirports counts what it is given: pages that count pass the routes with no end date.
+    expect(servedAirports({ routes: dated.routes.filter((r) => !r.end), airports: dated.airports })).toEqual(servedAirports(snapshot));
+  });
+
   it("counts every route a division's aircraft can fly, and every route once by distance", () => {
-    expect(stats.routes).toBe(snapshot.routes.length);
+    expect(stats.routes).toBe(snapshot.routes.filter((r) => !r.end).length);
     const divisions = snapshot.airline.divisions;
     expect(stats.byDivision.map((b) => b.label)).toEqual(divisions.map((d) => d.name));
     for (const b of stats.byDivision) {
@@ -690,6 +707,11 @@ describe("first flight", () => {
   it("is null without a starter tour, or when the starter's first leg is not on the schedule", () => {
     expect(firstFlight(snapshot, [])).toBeNull();
     expect(firstFlight(snapshot, [{ ...starter, starter: false }])).toBeNull();
+    // A starter tour behind a feature switch counts only while the switch is on.
+    expect(snapshot.airline.features?.first_charter).toBe(false);
+    expect(firstFlight(snapshot, [{ ...starter, requires: "first_charter" }])).toBeNull();
+    const on: Snapshot = { ...snapshot, airline: { ...snapshot.airline, features: { ...snapshot.airline.features, first_charter: true } } };
+    expect(firstFlight(on, [{ ...starter, requires: "first_charter" }])?.tour.name).toBe("Starter");
     expect(firstFlight(snapshot, [{ ...starter, legs: [["ZZZZ", "KTYQ"]] }])).toBeNull();
     expect(firstFlight(snapshot, [{ ...starter, legs: [] }])).toBeNull();
   });

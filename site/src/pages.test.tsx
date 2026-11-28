@@ -8,11 +8,11 @@ import type { ApproachCard, Crew, CrewAirport, CrewRunway, GroupFlight, LiveFlig
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 
-const { AirportPage, DestinationsPage, ExplorerPanel, NotFoundPage, PlanPage, ResourcesPage, RoutePage, RouteRows, routeDescription, RunwayTable, SearchDialog, StatsPage, TypePage, runwayNote, sharedCrew } = await import("./explore-pages");
+const { AirportPage, DestinationsPage, ExplorerPanel, NotFoundPage, PlanPage, ResourcesPage, RoutePage, RouteRows, destinationsDescription, routeDescription, RunwayTable, SearchDialog, StatsPage, TypePage, runwayNote, sharedCrew, statsDescription } = await import("./explore-pages");
 const { AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, DISCORD_LABEL, DivisionDot, FIRST_PILOTS, FirstFlightCard, FleetPage, fleetGroupId, HOW_TO_JOIN, JOIN_TERMS, Leg, LivePage, MapLegend, NO_FLIGHTS_YET, NewsCard, PageHeader, REGISTER_LABEL, RoutesPage, HomePage, PilotsPage, bases, heroPitch, joinHref, joinLede, joinSteps, joinTitle, liveMapRoutes, newAirlineNote, openedPhrase, rangeLine, registrationOpen, shortName } = await import("./pages");
 const { AboutPage, HandbookPage, CareersPage, NewsPage, ServicesPage, groupFlightNote } = await import("./info");
 const { divisionColor, flightTitle, flightTooltip } = await import("./LiveMap");
-const { MORE_COUNTRIES, defaultSimTypes, destinationGroups, findRoute, firstFlight, networkStats, onwardLegs, routeHref, routeKey, routesForTypes, servedAirports, suggestFleet } = await import("./explore");
+const { MORE_COUNTRIES, airportSummary, defaultSimTypes, destinationBlurb, destinationGroups, findRoute, firstFlight, networkStats, onwardLegs, routeHref, routeKey, routesForTypes, servedAirports, suggestFleet } = await import("./explore");
 const { firstWeekly, formatFeet, formatNumber, networkFacts, nextWeekly, payloadTonnes, routeDivision, utcDayMonth, weatherBoard, weeklyTime } = await import("./data");
 const { AirportWeather, Approach, CREW_DESCRIPTION, CrewError, CrewPage, NoWeather, WeatherBoard, crewTitle } = await import("./crew");
 const { DataError, Footer } = await import("./App");
@@ -22,6 +22,8 @@ const { PRIVACY_PARAGRAPHS, PrivacyPage } = await import("./privacy");
 const { capital, numberWord } = await import("./html-facts");
 
 const snapshot: Snapshot = JSON.parse(readFileSync(new URL("../public/data/snapshot.json", import.meta.url), "utf-8"));
+/** The committed snapshot once its schedule has been compared with the vAMSYS route export: counts are public then. */
+const ENTERED: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } };
 /** The committed snapshot with feature switches turned on, as a later read-back would. */
 const withFeatures = (s: Snapshot, on: Partial<Record<string, boolean>>): Snapshot => ({ ...s, airline: { ...s.airline, features: { ...s.airline.features, ...on } } });
 /** A login link for the tests only: the new airline's link has not been read back, so the config keeps it null. */
@@ -49,7 +51,11 @@ describe("pages render from the snapshot", () => {
       const html = text(renderToString(<AirportPage snapshot={snapshot} icao={icao} />));
       expect(html).toContain(`Routes serving ${icao}`);
     }
-    expect(text(renderToString(<DestinationsPage snapshot={snapshot} />))).toContain(`${served.size} airports on the schedule`);
+    // The planned schedule states no count; once it reads back, the title counts the airports of the
+    // routes with no end date.
+    expect(text(renderToString(<DestinationsPage snapshot={snapshot} />))).toContain("Airports on the planned schedule");
+    const undatedServed = new Set(snapshot.routes.filter((r) => !r.end).flatMap((r) => [r.from, r.to]));
+    expect(text(renderToString(<DestinationsPage snapshot={ENTERED} />))).toContain(`${undatedServed.size} airports on the schedule`);
   });
 
   it("every fleet detail page", () => {
@@ -181,7 +187,9 @@ describe("pages render from the snapshot", () => {
     const undatedTotal = snapshot.routes.filter((r) => !r.end).length;
     expect(enteredHome).toContain(`of ${undatedTotal} routes`);
     expect(enteredHome).toContain(`so the counts add up to more than ${undatedTotal}`);
-    expect(text(renderToString(<StatsPage snapshot={snapshot} />))).toContain(`add up to more than ${total} routes`);
+    // The Stats page says the same, with the count once the schedule has read back.
+    expect(text(renderToString(<StatsPage snapshot={snapshot} />))).toContain("add up to more than the whole schedule");
+    expect(text(renderToString(<StatsPage snapshot={ENTERED} />))).toContain(`add up to more than ${undatedTotal} routes`);
   });
 
   it("explains the explorer's keys to keyboards and the two-finger move to touch screens", () => {
@@ -320,11 +328,22 @@ describe("pages render from the snapshot", () => {
     const body = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>"));
     expect(body.match(/<tr>/g)).toHaveLength(25);
     const page = text(html);
-    expect(page).toContain(`Showing 25 of ${total}`);
+    // The planned schedule shows its routes, but neither the pager nor the headings say how many.
+    expect(page).toContain("Showing the first 25");
     expect(page).toContain("Show 25 more");
-    expect(page).toContain(`Show all ${total}`);
-    expect(page).toContain(`${total} routes shown`);
-    expect(page).toContain(`Jump to the ${total} routes`);
+    expect(page).toContain("Show all");
+    expect(page).toContain("Routes shown");
+    expect(page).toContain("Jump to the route list");
+    for (const counted of [`of ${total}`, `Show all ${total}`, `${total} routes`]) expect(page).not.toContain(counted);
+    expect(html).not.toContain("<dt>Routes shown</dt>");
+    expect(html).not.toContain("<dt>Airports</dt>");
+    expect(html).toContain("<dt>Longest</dt>");
+    // Once it reads back, they count the routes.
+    const entered = text(renderToString(<RoutesPage snapshot={ENTERED} />));
+    expect(entered).toContain(`Showing 25 of ${total}`);
+    expect(entered).toContain(`Show all ${total}`);
+    expect(entered).toContain(`${total} routes shown`);
+    expect(entered).toContain(`Jump to the ${total} routes`);
     expect(page).toMatch(/Details for CRX\d+/);
     expect(html).toContain('<caption class="visually-hidden">Routes shown</caption>');
     expect(html.match(/class="th-sort"/g)).toHaveLength(5);
@@ -442,8 +461,13 @@ describe("pages render from the snapshot", () => {
     expect(renderToString(<PageHeader eyebrow="Fleet" title="From Mustang to 777F" />)).toBe(
       '<header class="page-header"><div class="page-header__inner"><div class="page-header__text"><p class="eyebrow eyebrow--on-ink">Fleet</p><h1 class="page-title">From Mustang to 777F</h1></div></div></header>',
     );
-    for (const html of [renderToString(<FleetPage snapshot={snapshot} />), renderToString(<StatsPage snapshot={snapshot} />), renderToString(<AirportPage snapshot={snapshot} icao="KIND" />)]) {
+    // The fleet and stats totals are header facts only once the schedule has read back from vAMSYS.
+    for (const html of [renderToString(<FleetPage snapshot={ENTERED} />), renderToString(<StatsPage snapshot={ENTERED} />), renderToString(<AirportPage snapshot={snapshot} icao="KIND" />)]) {
       expect(html).toMatch(/<p class="page-header__lede">[^<]*<[/]p><[/]div><dl class="header-facts">/);
+    }
+    for (const html of [renderToString(<FleetPage snapshot={snapshot} />), renderToString(<StatsPage snapshot={snapshot} />)]) {
+      expect(html).toMatch(/<p class="page-header__lede">[^<]*<[/]p><[/]div><[/]div><[/]header>/);
+      expect(html).not.toContain('class="header-facts"');
     }
     expect(renderToString(<PilotsPage snapshot={snapshot} />)).toMatch(/<p class="page-header__lede">[^<]*<[/]p><[/]div><div class="hero__actions">/);
   });
@@ -509,11 +533,17 @@ describe("pages render from the snapshot", () => {
     for (const page of [html, services]) expect(page).not.toMatch(/href="#[^/]/);
   });
 
-  it("destinations: a group per big country and More countries, a jump button each, an announced count", () => {
-    const list = servedAirports(snapshot);
+  it("destinations: a group per big country and More countries, a jump button each, an announced count once counts are public", () => {
+    // The airports of the routes with no end date, as the page lists them.
+    const list = servedAirports({ routes: snapshot.routes.filter((r) => !r.end), airports: snapshot.airports });
     const groups = destinationGroups(list, list);
     const html = renderToString(<DestinationsPage snapshot={snapshot} />);
-    expect(html).toContain(`<p class="filters__count" role="status">${list.length} of ${list.length} airports</p>`);
+    // While the schedule is planned, the status line is in place but states no count until a search narrows the list.
+    expect(html).toContain('<p class="filters__count" role="status"></p>');
+    expect(html).not.toMatch(/<span class="tag">\d+<[/]span>/);
+    const counted = renderToString(<DestinationsPage snapshot={ENTERED} />);
+    expect(counted).toContain(`<p class="filters__count" role="status">${list.length} of ${list.length} airports</p>`);
+    expect(counted).toMatch(/<span class="tag">\d+<[/]span>/);
     const headings = [...html.matchAll(/<h2 id="dest-[a-z0-9-]+" tabindex="-1">([^<]*)/g)].map((m) => m[1]?.trim());
     expect(headings).toEqual(groups.map((g) => g.title));
     const buttons = [...html.matchAll(/<button type="button" class="chip-button">([^<]*)<[/]button>/g)].map((m) => m[1]);
@@ -522,8 +552,14 @@ describe("pages render from the snapshot", () => {
     expect(html.match(/class="dest-card"/g)).toHaveLength(list.length);
     const more = groups.find((g) => g.title === MORE_COUNTRIES);
     expect(more?.items.length).toBeGreaterThan(0);
+    // A card names its country in the More group, and its route count once the schedule has read back.
     const page = text(html);
-    for (const a of more?.items ?? []) expect(page).toContain(` ${a.airport?.country ?? "Other"} · ${a.routes} ${a.routes === 1 ? "route" : "routes"} `);
+    const countedPage = text(counted);
+    for (const a of more?.items ?? []) {
+      expect(countedPage).toContain(` ${a.airport?.country ?? "Other"} · ${a.routes} ${a.routes === 1 ? "route" : "routes"} `);
+      expect(page).toContain(` ${a.airport?.country ?? "Other"} `);
+    }
+    expect(page).not.toMatch(/\d+ routes?\b/);
   });
 
   it("fleet: a Jump to button for each division, each leading to that division's heading", () => {
@@ -551,7 +587,10 @@ describe("pages render from the snapshot", () => {
       const group = html.slice(start, html.indexOf("</div>", start));
       expect(group.match(/class="dest-card"/g)).toHaveLength(12);
       for (const a of us.items.slice(0, 12)) expect(group).toContain(`href="#/airport/${a.icao}"`);
-      expect(group).toContain(`>Show all ${us.items.length}</button>`);
+      // The button states the group's size only once the schedule has read back from vAMSYS.
+      expect(group).toContain(">Show all</button>");
+      const counted = renderToString(<DestinationsPage snapshot={ENTERED} />);
+      expect(counted.slice(counted.indexOf('<h2 id="dest-united-states"'))).toContain(`>Show all ${us.items.length}</button>`);
       expect(html.match(/class="dest-card"/g)).toHaveLength(list.length - us.items.length + 12);
     } finally {
       vi.unstubAllGlobals();
@@ -611,9 +650,12 @@ describe("pages render from the snapshot", () => {
 });
 
 describe("texts follow the data", () => {
-  it("counts the KTYQ types; lists a tour only once it exists on the new airline, and points to tours only then", () => {
+  it("names the KTYQ jets without counting them; lists a tour only once it exists on the new airline, and points to tours only then", () => {
     expect(snapshot.fleet.filter((f) => baseFor(f.code) === "KTYQ")).toHaveLength(KTYQ_TYPES.length);
-    expect(text(renderToString(<ServicesPage snapshot={snapshot} />))).toContain(`${capital(numberWord(KTYQ_JETS.length))} light and mid-size jets at KTYQ, from the Mustang to the Citation`);
+    const services = text(renderToString(<ServicesPage snapshot={snapshot} />));
+    expect(services).toContain("Light and mid-size jets at KTYQ, from the Mustang to the Citation");
+    // The fleet page counts the types once the fleet has read back; the services list never types a count.
+    expect(services).not.toContain(`${capital(numberWord(KTYQ_JETS.length))} light and mid-size jets`);
     const careers = renderToString(<CareersPage snapshot={snapshot} />);
     // No tour has read back on the new airline yet: no tour section, no count and no "coming soon".
     expect(TOURS).toEqual([]);
@@ -676,7 +718,9 @@ describe("texts follow the data", () => {
     expect(homeHtml0).not.toContain("hero__panel");
     expect(none).toContain("the planned schedule for our new vAMSYS airline, on one career path.");
     expect(none).toContain("Real airports, real logic");
-    expect(none).toMatch(/\d+ destinations[.] Every airport Crossroads flies to/);
+    // The planned Destinations lede names no bases and no count.
+    expect(none).toContain("Every airport on the planned schedule for our new vAMSYS airline. Each one has a page");
+    expect(text(renderToString(<DestinationsPage snapshot={{ ...baseless, airline: { ...baseless.airline, schedule_status: "entered" } }} />))).toMatch(/\d+ destinations[.] Every airport Crossroads flies to/);
     expect(none).not.toMatch(/Indianapolis, \w+ airports?\b/);
   });
 
@@ -717,8 +761,12 @@ describe("texts follow the data", () => {
     expect(enteredPitch).not.toContain("planned");
     const destinations = networkFacts(snapshot).destinations;
     expect(destinations).toBe(list.length - baseList.length);
-    const page = text(renderToString(<DestinationsPage snapshot={snapshot} />));
+    // The Destinations lede counts them once the schedule has read back; until then it names the bases only.
+    const page = text(renderToString(<DestinationsPage snapshot={entered} />));
     expect(page).toContain(`${destinations} destinations plus our ${numberWord(baseList.length)} Indianapolis bases. Every airport Crossroads flies to`);
+    const planned = text(renderToString(<DestinationsPage snapshot={snapshot} />));
+    expect(planned).toContain(`Every airport on the planned schedule for our new vAMSYS airline, our ${numberWord(baseList.length)} Indianapolis bases included.`);
+    expect(planned).not.toMatch(/\d[\d,]* (destinations|airports)/);
   });
 
   it("names the longest leg's airports in the order it flies them", () => {
@@ -733,9 +781,11 @@ describe("texts follow the data", () => {
     const stats = networkStats(snapshot);
     const countries = networkFacts(snapshot).countries;
     expect(stats.countries).toBe(countries);
-    const page = renderToString(<StatsPage snapshot={snapshot} />);
+    // The Stats header facts only once the schedule has read back from vAMSYS.
+    const page = renderToString(<StatsPage snapshot={ENTERED} />);
     expect(page).toContain(`<dt>Countries and territories</dt><dd>${countries}</dd>`);
     expect(text(page)).toContain("International means at least one end outside the 50 states.");
+    expect(renderToString(<StatsPage snapshot={snapshot} />)).not.toContain("<dt>Countries and territories</dt>");
     // Home and About state the network counts only once the schedule has read back from vAMSYS.
     const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" }, stats: { ...snapshot.stats, all_time: null } };
     const home = renderToString(<HomePage snapshot={entered} />);
@@ -790,9 +840,12 @@ describe("flights flown by automation", () => {
   it("labels a listed flight on the live board, the live cards and the latest flights, with words for screen readers", () => {
     expect(AUTOMATION_LABEL).toBe("Flown by automation");
     const live = renderToString(<LivePage snapshot={busy} />);
-    expect(count(live)).toBe(1);
+    // The live board's CRX115 row, and the activity feed's CRX115 (in the air) and CRX116 (landed).
+    expect(count(live)).toBe(3);
     const row = live.slice(live.indexOf("<strong>CRX115</strong>"));
     expect(row.indexOf(label)).toBeLessThan(row.indexOf("</tr>"));
+    const feed = live.slice(live.indexOf("Now and recent"));
+    expect(count(feed)).toBe(2);
     const home = renderToString(<HomePage snapshot={busy} />);
     // One live card (CRX115) and one latest-flights row (CRX116).
     expect(count(home)).toBe(2);
@@ -1131,6 +1184,28 @@ describe("the KTYQ base rule", () => {
     expect(handbook).toContain("The Piper M600 flies only its own pair, CRX751/752 between Westfield-Barnes and Hartford");
     for (const line of [...(notam ? [notam.title] : []), service.pitch]) expect(line).toMatch(/\bjets\b/);
   });
+
+  it("says the M600 flies only its own hop while, and only while, the schedule gives it exactly CRX751/752", () => {
+    const m600 = snapshot.routes.filter((r) => r.types.includes("M600")).map((r) => r.callsign ?? "").sort();
+    const ownHop = m600.join() === "CRX751,CRX752";
+    // Every way the site says it: "flies only its own hop/pair", "its own hop", the blurb's "short hop".
+    const OWN = /M600[^.|]*(only its own|its own hop|own hop|own pair)|flies the short hop between Westfield-Barnes/;
+    const copy = [
+      ...SOP_RULES.map((r) => r.body),
+      ...SERVICES.flatMap((s) => s.points),
+      FLEET_INFO.M600?.blurb ?? "",
+      ...snapshot.airline.divisions.map((d) => d.summary ?? ""),
+      ...[PilotsPage, HandbookPage, ResourcesPage, FleetPage, HomePage].map((Page) => text(renderToString(<Page snapshot={snapshot} />))),
+    ];
+    const claims = copy.filter((c) => OWN.test(c));
+    if (ownHop) {
+      expect(claims.length).toBeGreaterThan(0);
+    } else {
+      // Once the route file gives the M600 more routes, every one of these sentences is rewritten in the same
+      // commit (the site.config.json summaries too: test_preview.py checks them).
+      expect(claims).toEqual([]);
+    }
+  });
 });
 
 describe("joining", () => {
@@ -1306,9 +1381,11 @@ describe("joining", () => {
     // The wording of the vAMSYS Pilot Handbook and booking pages.
     expect(page).toContain("Your hours and accepted PIREPs count toward your rank");
     expect(page).not.toMatch(/statistics on this site/i);
-    // Without vAMSYS flight statistics (the schedule preview), Home says when they will appear.
-    const preview: Snapshot = { ...snapshot, stats: { all_time: null, last_30_days: null } };
+    // Without vAMSYS flight statistics (the schedule preview), Home says when they will appear, under the
+    // network counts it shows once the schedule has read back; while it is planned, the panel is left out.
+    const preview: Snapshot = { ...ENTERED, stats: { all_time: null, last_30_days: null } };
     expect(text(renderToString(<HomePage snapshot={preview} />))).toContain("Flight statistics appear once live vAMSYS data is connected.");
+    expect(text(renderToString(<HomePage snapshot={{ ...preview, airline: snapshot.airline }} />))).not.toContain("Flight statistics appear");
   });
 
   it("names the Global 6000 nowhere while features.glex is false, and joins it to the large-cabin copy once it is true", () => {
@@ -1322,6 +1399,65 @@ describe("joining", () => {
     const on = withFeatures(snapshot, { glex: true });
     expect(text(renderToString(<HandbookPage snapshot={on} />))).toContain("Longitude, G650, G700, Global 6000");
     expect(text(renderToString(<ServicesPage snapshot={on} />))).toContain("Longitude, G650, G700 and Global 6000 at KIND");
+  });
+});
+
+describe("no schedule count until the schedule reads back", () => {
+  // A count of the schedule as digits in front of what it counts ("320 routes", "114 airports").
+  const COUNT = /\b\d[\d,]* (routes?|airports?|aircraft types?|destinations?|countries|airframes?)\b/;
+  // The head-description pattern of html-facts.test.ts: digits or a number word before a counted noun.
+  const HEAD_COUNT =
+    /\b(\d[\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[\s-]+(?:[a-z]+\s+)?(aircraft|types?|routes?|destinations?|airports?)\b/i;
+  const special = (callsign: string) => ({ ...snapshot.routes[0]!, callsign, flight_number: callsign.replace("CRX", "CX"), start: "2027-02-10T00:00:00Z", end: "2027-02-16T23:59:59Z" });
+
+  it("states no count of routes, airports, destinations, countries, types or airframes on the network, fleet, services, handbook, resources, home or 404 pages", () => {
+    expect(snapshot.airline.schedule_status).toBe("planned");
+    const pages: [string, string][] = [
+      ["home", renderToString(<HomePage snapshot={snapshot} />)],
+      ["fleet", renderToString(<FleetPage snapshot={snapshot} />)],
+      ["routes", renderToString(<RoutesPage snapshot={snapshot} />)],
+      ["destinations", renderToString(<DestinationsPage snapshot={snapshot} />)],
+      ["services", renderToString(<ServicesPage snapshot={snapshot} />)],
+      ["handbook", renderToString(<HandbookPage snapshot={snapshot} />)],
+      ["resources", renderToString(<ResourcesPage snapshot={snapshot} />)],
+      ["stats", renderToString(<StatsPage snapshot={snapshot} />)],
+      ["404", renderToString(<NotFoundPage snapshot={snapshot} />)],
+    ];
+    for (const [name, html] of pages) {
+      expect(text(html), name).not.toMatch(COUNT);
+      // No figure tiles for the network or a division either.
+      expect(html, name).not.toContain('class="header-facts"');
+      expect(html, name).not.toContain("service__facts");
+      expect(html, name).not.toContain("Routes now");
+    }
+    // The pattern recognises what it is there to catch, as the pages say it once the schedule reads back.
+    for (const counted of ["320 routes", "114 airports", "22 aircraft types", "19 countries"]) expect(counted).toMatch(COUNT);
+    expect(text(renderToString(<NotFoundPage snapshot={ENTERED} />))).toMatch(COUNT);
+  });
+
+  it("states no count in the link previews of the Stats, Destinations and airport pages", () => {
+    const names = snapshot.airline.divisions.map((d) => d.name);
+    const planned = [statsDescription(snapshot), destinationsDescription(snapshot)];
+    for (const icao of ["KTYQ", "KTEB", "KASE"]) planned.push(destinationBlurb(airportSummary(snapshot, icao), names, (c) => c, false));
+    for (const description of planned) expect(description).not.toMatch(HEAD_COUNT);
+    // Once the schedule reads back, they count the routes with no end date.
+    const undated = snapshot.routes.filter((r) => !r.end).length;
+    expect(statsDescription(ENTERED)).toContain(`${undated} routes`);
+    expect(destinationsDescription(ENTERED)).toMatch(/^All \d+ airports on the Crossroads schedule/);
+    expect(text(renderToString(<AirportPage snapshot={ENTERED} icao="KTEB" />))).toMatch(/is on \d+ Crossroads routes?[.]/);
+    expect(text(renderToString(<AirportPage snapshot={snapshot} icao="KTEB" />))).toContain("is on the planned Crossroads schedule.");
+  });
+
+  it("leaves dated routes out of every count once counts are public", () => {
+    const dated: Snapshot = { ...ENTERED, routes: [...ENTERED.routes, special("CRX999")] };
+    const undated = snapshot.routes.filter((r) => !r.end).length;
+    expect(networkStats(dated).routes).toBe(undated);
+    expect(text(renderToString(<StatsPage snapshot={dated} />))).toContain(`add up to more than ${undated} routes`);
+    expect(text(renderToString(<NotFoundPage snapshot={dated} />))).toContain(`${undated} routes and ${snapshot.fleet.length} aircraft types are on the schedule.`);
+    expect(text(renderToString(<ResourcesPage snapshot={dated} />))).toContain(`All ${undated} routes and 1 dated special with distance`);
+    expect(renderToString(<ServicesPage snapshot={dated} />)).toBe(renderToString(<ServicesPage snapshot={ENTERED} />));
+    expect(renderToString(<DestinationsPage snapshot={dated} />)).toBe(renderToString(<DestinationsPage snapshot={ENTERED} />));
+    expect(statsDescription(dated)).toBe(statsDescription(ENTERED));
   });
 });
 

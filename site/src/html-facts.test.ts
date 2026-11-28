@@ -83,7 +83,7 @@ describe("wording", () => {
     expect(snapshot.airline.join_url).toBeNull();
     expect(snapshot.airline.schedule_status).toBe("planned");
     // A planned schedule (not yet compared with the vAMSYS route export) states no count at all.
-    expect(htmlFacts(snapshot).site_description).toMatch(/divisions[.] Forming on vAMSYS[.]$/);
+    expect(htmlFacts(snapshot).site_description).toMatch(/divisions[.] Planned schedule[.]$/);
     expect(htmlFacts(snapshot).site_description).not.toMatch(/Flies on vAMSYS/);
     for (const text of [htmlFacts(snapshot).site_description, htmlFacts(snapshot).social_description]) expect(text).not.toMatch(TYPED_COUNT);
     const entered = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" as const } };
@@ -93,7 +93,7 @@ describe("wording", () => {
     const open = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/example" } };
     expect(htmlFacts(open).site_description).toMatch(/Join on vAMSYS[.]$/);
     expect(siteDescription(counts, false, true)).toBe(siteDescription(null, false, true));
-    expect(siteDescription(null, false, true)).toMatch(/divisions[.] Forming on vAMSYS[.]$/);
+    expect(siteDescription(null, false, true)).toMatch(/divisions[.] Planned schedule[.]$/);
     expect(socialDescription(counts, true)).toBe(socialDescription(null));
     expect(socialDescription(counts)).toBe(
       "Light jets to the A380 and 777F. Two Indianapolis bases, 310 routes, four divisions and one career path. A fictional virtual airline for flight simulation on vAMSYS.",

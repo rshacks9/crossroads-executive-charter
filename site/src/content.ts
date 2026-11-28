@@ -3,7 +3,7 @@
 // comes from snapshot.json; nothing here may claim members, statistics, awards or real-world status.
 
 import type { FeatureKey } from "./data";
-import { capital, numberWord } from "./html-facts";
+import { FUEL_RULE } from "./strings";
 
 /** The label on a flight that site.config.json lists under automation_flights. */
 export const AUTOMATION_LABEL = "Flown by automation";
@@ -220,7 +220,8 @@ export const SERVICES: Service[] = [
     headline: "Executive: the light-jet heart of the airline",
     pitch: "Short-notice business flying from Indianapolis Executive, the way a Part 135 operator would run it: light jets, short taxis and a schedule built around meetings.",
     points: [
-      `${capital(numberWord(KTYQ_JETS.length))} light and mid-size jets at KTYQ, from the Mustang to the Citation\u00a0X`,
+      // No count of types: the fleet page counts them once the fleet has read back from vAMSYS.
+      "Light and mid-size jets at KTYQ, from the Mustang to the Citation\u00a0X",
       "Longitude, G650 and G700 at KIND for coast-to-coast and transatlantic trips",
       "The Piper M500 turboprop on the shorter executive routes, up to about 800 nm",
       "The Piper M600 turboprop on its own hop between Westfield-Barnes and Hartford",
@@ -355,7 +356,9 @@ export const COST_INDEX: { group: string; types: string; guidance: string }[] = 
 export const FUEL_POLICY: string[] = [
   "Dispatch every flight with a SimBrief OFP. The Crew Tools fuel figures are planning estimates, not a dispatch release.",
   "Block fuel = taxi + trip + contingency (5% of trip, minimum 5 minutes) + alternate + final reserve + any extra the captain wants.",
-  "Final reserve is 45 minutes at holding fuel flow on every Crossroads flight. Crew Tools uses the same figure.",
+  // The canonical fuel rule, shared with the airline's vAMSYS rules page (strings.ts).
+  FUEL_RULE,
+  "Crew Tools' quick estimate counts those 45 minutes at holding fuel flow, a little less than normal cruise burns, so take the reserve from your SimBrief OFP.",
   "File an alternate whenever the destination forecast is below VFR or the TAF has TEMPO or PROB groups for low ceilings.",
   "Plan for winter westbound headwinds on the long light-jet legs (Van Nuys, Scottsdale, Las Vegas) and accept a fuel stop if the numbers say so.",
   "Never land with less than final reserve. If you expect to, divert. A diversion is good airmanship and is never punished.",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -164,6 +165,19 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(all(f["id"] not in v1_fleets for f in PREVIEW["fleet"]))
         self.assertTrue(all(h["id"] != v1_hub for h in PREVIEW["hubs"]))
         self.assertTrue(all(fid not in v1_fleets for r in PREVIEW["routes"] for fid in r["fleet_ids"]))
+
+    def test_the_m600_own_hop_wording_follows_the_route_file(self):
+        # The division summaries say the Piper M600 flies its own hop between Westfield-Barnes and Hartford:
+        # true only while the route file gives it exactly CRX751/752. A route file that gives it more routes
+        # needs new wording in the same commit (pages.test.tsx checks the site copy the same way).
+        m600 = sorted(r["Callsign"] for r in self.rows if "M600" in row_codes(r))
+        own = re.compile(r"M600[^.]*(only its own|its own hop|own hop|own pair)")
+        texts = [d.get(key) or "" for d in SITE["divisions"] for key in ("summary", "summary_glex")]
+        claims = [t for t in texts if own.search(t)]
+        if m600 == ["CRX751", "CRX752"]:
+            self.assertTrue(claims)
+        else:
+            self.assertEqual(claims, [], "site.config.json still says the M600 flies only its own hop")
 
     def test_preview_ranks(self):
         ranks = self.snapshot["ranks"]

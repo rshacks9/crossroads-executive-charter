@@ -3,7 +3,7 @@
 // content.ts; nothing invents activity, members or real-world facts.
 
 import type { Airport, Crew, CrewRunway, Division, FleetType, Route, Snapshot } from "./data";
-import { formatDuration, formatNumber, routeDivision, routeInDivision } from "./data";
+import { formatDuration, formatNumber, hasFeature, routeDivision, routeInDivision, undatedRoutes } from "./data";
 import { FLEET_INFO, TOURS, baseFor } from "./content";
 import type { Tour } from "./content";
 
@@ -118,7 +118,10 @@ export function airportSummary(snapshot: Pick<Snapshot, "routes" | "airports" | 
   };
 }
 
-/** Every airport on the schedule, most-served first, then alphabetical. */
+/**
+ * Every airport the given routes serve, most-served first, then alphabetical. Pages that count the
+ * schedule pass its routes with no end date (undatedRoutes), so dated specials never inflate a count.
+ */
 export function servedAirports(snapshot: Pick<Snapshot, "routes" | "airports">): { icao: string; airport: Airport | undefined; routes: number }[] {
   const counts = new Map<string, number>();
   for (const r of snapshot.routes) for (const icao of [r.from, r.to]) counts.set(icao, (counts.get(icao) ?? 0) + 1);
@@ -196,11 +199,14 @@ export function runwayStrips(runways: readonly CrewRunway[]): RunwayStrip[] {
 
 /**
  * A short destination note built only from schedule data, so it is always factual: where the
- * airport is, how far it is from Indianapolis and what Crossroads flies there.
+ * airport is, how far it is from Indianapolis and what Crossroads flies there. It is the airport
+ * page's lede and link-preview description, so without `counted` (the schedule has not read back
+ * from vAMSYS yet, countsPublic) it states no count.
  */
-export function destinationBlurb(summary: AirportSummary, divisionNames: string[], typeName: (code: string) => string): string {
+export function destinationBlurb(summary: AirportSummary, divisionNames: string[], typeName: (code: string) => string, counted = true): string {
   const a = summary.airport;
   const name = a?.name ?? summary.icao;
+  if (summary.isBase && !counted) return `${name} is a Crossroads base. Its routes on the planned schedule are listed on this page, with the aircraft that fly them.`;
   if (summary.isBase) {
     // The types based at this airport, and those that fly in from the other base.
     const based = summary.types.filter((code) => baseFor(code) === summary.icao).length;
@@ -215,6 +221,10 @@ export function destinationBlurb(summary: AirportSummary, divisionNames: string[
   const divText = divs.length ? ` Flights here belong to the ${listJoin(divs)} ${divs.length === 1 ? "division" : "divisions"}.` : "";
   const types = summary.types.map(typeName);
   // Not "from the X to the Y": the list is in schedule order, not by size.
+  if (!counted) {
+    const named = types.length <= 3 ? listJoin(types) : `the ${types[0]}, the ${types[1]} and others`;
+    return `${name}${where} is on the planned Crossroads schedule.${dist}${divText} Aircraft: ${named}.`;
+  }
   const typeText = types.length <= 3 ? listJoin(types) : `${types.length} types, including the ${types[0]} and the ${types[1]}`;
   return `${name}${where} is on ${summary.routes.length} Crossroads ${summary.routes.length === 1 ? "route" : "routes"}.${dist}${divText} Bookable aircraft: ${typeText}.`;
 }
@@ -327,7 +337,8 @@ export interface FirstFlight {
  * schedule. Null when there is no starter tour or its first leg is not a route.
  */
 export function firstFlight(snapshot: Pick<Snapshot, "airline" | "fleet" | "routes">, tours: readonly Tour[] = TOURS): FirstFlight | null {
-  const tour = tours.find((t) => t.starter);
+  // A tour behind a feature switch counts only while the switch is on, as on the join steps.
+  const tour = tours.find((t) => t.starter && (!t.requires || hasFeature(snapshot, t.requires)));
   const leg = tour?.legs[0];
   if (!tour || !leg) return null;
   const route = snapshot.routes.find((r) => r.from === leg[0] && r.to === leg[1]);
@@ -615,7 +626,8 @@ export const DISTANCE_BANDS: [number, number, string][] = [
 ];
 
 export function networkStats(snapshot: Pick<Snapshot, "routes" | "airports" | "fleet" | "hubs" | "airline">): NetworkStats {
-  const { routes } = snapshot;
+  // Routes with no end date, as every count on the site: dated specials never inflate the figures.
+  const routes = undatedRoutes(snapshot.routes);
   const divisions = snapshot.airline.divisions;
   // Every route a division's aircraft can fly, as the home page, services and the routes filter count
   // them: a route shared by two divisions counts for both.
@@ -624,7 +636,7 @@ export function networkStats(snapshot: Pick<Snapshot, "routes" | "airports" | "f
     .map((f) => ({ label: f.name, value: routes.filter((r) => r.types.includes(f.code)).length, href: typeHref(f.code) }))
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
   const bases = new Set(snapshot.hubs.flatMap((h) => h.airports));
-  const topAirports = servedAirports(snapshot)
+  const topAirports = servedAirports({ routes, airports: snapshot.airports })
     .filter((a) => !bases.has(a.icao))
     .slice(0, 10)
     .map((a) => ({ label: `${a.icao} · ${a.airport?.name ?? a.icao}`, value: a.routes, href: airportHref(a.icao) }));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Crew, CrewRunway, Route, Snapshot } from "./data";
-import { countsPublic, formatDuration, formatNumber, formatWeight, hasFeature, loadCrew, routeDivision } from "./data";
+import { countsPublic, formatDuration, formatNumber, formatWeight, hasFeature, loadCrew, routeDivision, undatedRoutes } from "./data";
 import { FLEET_INFO, PEGASUS_URL, baseFor, pegasusDownload } from "./content";
 import { ExploreMap } from "./ExploreMap";
 import { divisionColor } from "./LiveMap";
@@ -173,9 +173,11 @@ const SORT_COLUMNS: { key: RouteSortKey; label: string; num?: boolean }[] = [
 /**
  * A route list in one default order (departures from the page's airport, or from the bases, first;
  * then shortest first), 25 at a time. Phones get two-line rows, wider screens a table whose columns
- * sort. The count starts again at 25 whenever the set of routes changes.
+ * sort. The count starts again at 25 whenever the set of routes changes. With `totals` false (the
+ * Routes page while the schedule is still planned, countsPublic) the pager never states the list's
+ * length: the routes are shown, their number is not.
  */
-export function RouteTable({ routes, snapshot, caption, focus, omitType }: { routes: Route[]; snapshot: Snapshot; caption: string; focus?: string; omitType?: string }) {
+export function RouteTable({ routes, snapshot, caption, focus, omitType, totals = true }: { routes: Route[]; snapshot: Snapshot; caption: string; focus?: string; omitType?: string; totals?: boolean }) {
   const divisions = snapshot.airline.divisions;
   const narrow = useMediaQuery("(max-width: 700px)");
   const [sort, setSort] = useState<{ key: RouteSortKey | "default"; dir: "asc" | "desc" }>({ key: "default", dir: "asc" });
@@ -265,11 +267,11 @@ export function RouteTable({ routes, snapshot, caption, focus, omitType }: { rou
         </div>
       )}
       <div className="route-more">
-        <p>{`Showing ${shown} of ${total}`}</p>
+        <p>{totals ? `Showing ${shown} of ${total}` : shown < total ? `Showing the first ${shown}` : "Showing every route"}</p>
         {shown < total ? (
           <>
-            <button type="button" className="button button--quiet" onClick={() => showUpTo(shown + ROUTE_PAGE)}>{`Show ${Math.min(ROUTE_PAGE, total - shown)} more`}</button>
-            <button type="button" className="button button--quiet" onClick={() => showUpTo(total)}>{`Show all ${total}`}</button>
+            <button type="button" className="button button--quiet" onClick={() => showUpTo(shown + ROUTE_PAGE)}>{totals || total - shown >= ROUTE_PAGE ? `Show ${Math.min(ROUTE_PAGE, total - shown)} more` : "Show the rest"}</button>
+            <button type="button" className="button button--quiet" onClick={() => showUpTo(total)}>{totals ? `Show all ${total}` : "Show all"}</button>
           </>
         ) : null}
       </div>
@@ -358,19 +360,36 @@ const US_FIRST = 12;
 
 const destGroupId = (title: string) => `dest-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
+/** The Destinations page's search and link-preview description: no count while the schedule is planned (countsPublic). */
+export function destinationsDescription(snapshot: Pick<Snapshot, "routes" | "airports" | "airline">): string {
+  if (!countsPublic(snapshot)) return "Every airport on the planned Crossroads schedule, with runways, routes and the aircraft that fly them.";
+  const airports = servedAirports({ routes: undatedRoutes(snapshot.routes), airports: snapshot.airports }).length;
+  return `All ${airports} airports on the Crossroads schedule, with runways, routes and the aircraft that fly them.`;
+}
+
 export function DestinationsPage({ snapshot }: PageProps) {
   const [query, setQuery] = useState("");
   const [usExpanded, setUsExpanded] = useState(false);
   const narrow = useMediaQuery("(max-width: 700px)");
   const usList = useRef<HTMLUListElement>(null);
   const focusAdded = useRef(false);
-  const list = useMemo(() => servedAirports(snapshot), [snapshot]);
+  // The airports of the routes with no end date, as every count on the site.
+  const list = useMemo(() => servedAirports({ routes: undatedRoutes(snapshot.routes), airports: snapshot.airports }), [snapshot]);
   const baseList = bases(snapshot);
   const baseCount = list.filter(({ icao }) => baseList.includes(icao)).length;
+  // No count of airports or destinations until the schedule has read back from vAMSYS.
+  const counted = countsPublic(snapshot);
   const q = query.trim().toLowerCase();
   const shown = list.filter(({ icao, airport }) => !q || [icao, airport?.iata, airport?.name, airport?.country].some((v) => v?.toLowerCase().includes(q)));
   const groups = destinationGroups(list, shown);
-  useEffect(() => setMeta(`Destinations · ${SITE}`, `All ${list.length} airports on the Crossroads schedule, with runways, routes and the aircraft that fly them.`), [list.length]);
+  const description = destinationsDescription(snapshot);
+  useEffect(() => setMeta(`Destinations · ${SITE}`, description), [description]);
+  const lede = counted
+    ? `${list.length - baseCount} destinations${baseCount ? ` plus our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")}` : ""}. Every airport Crossroads flies to, built from the published schedule. Each one has a page with its runways, every route that serves it and the aircraft you can book.`
+    : `Every airport on the planned schedule for our new vAMSYS airline${baseCount ? `, our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")} included` : ""}. Each one has a page with its runways, every route that serves it and the aircraft that fly them.`;
+  const status = counted
+    ? `${shown.length} of ${list.length} airports`
+    : q ? `${shown.length} ${shown.length === 1 ? "airport matches" : "airports match"}` : "";
   // After "Show all", focus moves to the first airport that was added.
   useEffect(() => {
     if (!focusAdded.current) return;
@@ -379,7 +398,7 @@ export function DestinationsPage({ snapshot }: PageProps) {
   }, [usExpanded]);
   return (
     <>
-      <PageHeader eyebrow="Destinations" title={`${list.length} airports on the schedule`} lede={`${list.length - baseCount} destinations${baseCount ? ` plus our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")}` : ""}. Every airport Crossroads flies to, built from the published schedule. Each one has a page with its runways, every route that serves it and the aircraft you can book.`} />
+      <PageHeader eyebrow="Destinations" title={counted ? `${list.length} airports on the schedule` : "Airports on the planned schedule"} lede={lede} />
       <section className="page">
         <form className="filters filters--top" role="search" onSubmit={(e) => e.preventDefault()}>
           <label>
@@ -387,7 +406,7 @@ export function DestinationsPage({ snapshot }: PageProps) {
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ICAO, IATA, name or country" autoComplete="off" />
           </label>
         </form>
-        <p className="filters__count" role="status">{`${shown.length} of ${list.length} airports`}</p>
+        <p className="filters__count" role="status">{status}</p>
         {/* Jumps to the group headings: buttons, not #id links, which the hash router would read as pages. */}
         {groups.length ? (
           <div className="chips" role="group" aria-label="Jump to">
@@ -402,21 +421,29 @@ export function DestinationsPage({ snapshot }: PageProps) {
           const cut = us && narrow && !q && !usExpanded && group.items.length > US_FIRST;
           return (
             <div key={group.title} className="dest-group">
-              <h2 id={destGroupId(group.title)} tabIndex={-1}>{group.title} <span className="tag">{group.items.length}</span></h2>
+              <h2 id={destGroupId(group.title)} tabIndex={-1}>{group.title}{counted ? <> <span className="tag">{group.items.length}</span></> : null}</h2>
               <ul className="dest-grid" ref={us ? usList : undefined}>
-                {(cut ? group.items.slice(0, US_FIRST) : group.items).map(({ icao, airport, routes }) => (
-                  <li key={icao}>
-                    <a className="dest-card" href={airportHref(icao)}>
-                      <strong>{icao}{airport?.iata ? <span className="muted"> / {airport.iata}</span> : null}</strong>
-                      <span>{airport?.name ?? icao}</span>
-                      <span className="dest-card__meta">{`${more ? `${airport?.country ?? "Other"} · ` : ""}${routes} ${routes === 1 ? "route" : "routes"}${airport?.base ? " · base" : ""}`}</span>
-                    </a>
-                  </li>
-                ))}
+                {(cut ? group.items.slice(0, US_FIRST) : group.items).map(({ icao, airport, routes }) => {
+                  // An airport's route count only once the schedule has read back; its page lists the routes.
+                  const meta = [
+                    ...(more ? [airport?.country ?? "Other"] : []),
+                    ...(counted ? [`${routes} ${routes === 1 ? "route" : "routes"}`] : []),
+                    ...(airport?.base ? ["base"] : []),
+                  ].join(" · ");
+                  return (
+                    <li key={icao}>
+                      <a className="dest-card" href={airportHref(icao)}>
+                        <strong>{icao}{airport?.iata ? <span className="muted"> / {airport.iata}</span> : null}</strong>
+                        <span>{airport?.name ?? icao}</span>
+                        {meta ? <span className="dest-card__meta">{meta}</span> : null}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
               {cut ? (
                 <p className="dest-more">
-                  <button type="button" className="button button--quiet" onClick={() => { focusAdded.current = true; setUsExpanded(true); }}>{`Show all ${group.items.length}`}</button>
+                  <button type="button" className="button button--quiet" onClick={() => { focusAdded.current = true; setUsExpanded(true); }}>{counted ? `Show all ${group.items.length}` : "Show all"}</button>
                 </p>
               ) : null}
             </div>
@@ -435,7 +462,8 @@ export function AirportPage({ snapshot, icao }: PageProps & { icao: string }) {
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const names = typeNames(snapshot);
   const divisionNames = snapshot.airline.divisions.map((d) => d.name);
-  const blurb = summary.routes.length ? destinationBlurb(summary, divisionNames, (c) => shortName(names[c] ?? c)) : "";
+  // The lede doubles as the link-preview description, so it states no count while the schedule is planned.
+  const blurb = summary.routes.length ? destinationBlurb(summary, divisionNames, (c) => shortName(names[c] ?? c), countsPublic(snapshot)) : "";
   const a = summary.airport;
   useEffect(() => {
     if (summary.routes.length) setMeta(`${icao} ${a?.name ?? ""} · Destinations · ${SITE}`, blurb);
@@ -847,6 +875,13 @@ const SOP_BRIEF: ReactNode[] = [
   <><strong>Write it up.</strong> Diversions, go-arounds and firm landings go in the PIREP comments.</>,
 ];
 
+/** What the schedule CSV holds, for the Resources card: the routes with no end date, and any dated specials apart. */
+function csvCount(snapshot: Pick<Snapshot, "routes">): string {
+  const undated = undatedRoutes(snapshot.routes).length;
+  const dated = snapshot.routes.length - undated;
+  return `All ${undated} routes${dated ? ` and ${dated} dated ${dated === 1 ? "special" : "specials"}` : ""}`;
+}
+
 export function ResourcesPage({ snapshot }: PageProps) {
   const { crew } = useCrew();
   const [pick, setPick] = useState(() => snapshot.routes[0] ? routeKey(snapshot.routes[0]) : "");
@@ -880,7 +915,7 @@ export function ResourcesPage({ snapshot }: PageProps) {
           <li className="resource">
             <p className="eyebrow">Download</p>
             <h2 className="h3">Full schedule (CSV)</h2>
-            <p>All {snapshot.routes.length} routes with distance, block estimate, division and bookable aircraft, ready for a spreadsheet.</p>
+            <p>{countsPublic(snapshot) ? csvCount(snapshot) : "Every route"} with distance, block estimate, division and bookable aircraft, ready for a spreadsheet.</p>
             <button type="button" className="button button--small" onClick={() => download("crossroads-schedule.csv", scheduleCsv(snapshot), "text/csv")}>Download CSV</button>
           </li>
         </ul>
@@ -928,25 +963,44 @@ function BarList({ bars, label, colorFor }: { bars: Bar[]; label: string; colorF
   );
 }
 
+/**
+ * The Stats page's search and link-preview description. While the schedule is planned (countsPublic
+ * false) it states no count.
+ */
+export function statsDescription(snapshot: Pick<Snapshot, "routes" | "airports" | "fleet" | "hubs" | "airline">): string {
+  return countsPublic(snapshot)
+    ? `The Crossroads schedule in numbers: ${networkStats(snapshot).routes} routes, routes by division and aircraft, busiest destinations and the longest legs.`
+    : "The planned Crossroads schedule: routes by division and aircraft, busiest destinations and the longest legs.";
+}
+
 export function StatsPage({ snapshot }: PageProps) {
   const stats = useMemo(() => networkStats(snapshot), [snapshot]);
-  useEffect(() => setMeta(`Network stats · ${SITE}`, `The Crossroads schedule in numbers: ${stats.routes} routes, routes by division and aircraft, busiest destinations and the longest legs.`), [stats.routes]);
+  // Network totals (routes, average leg, international, countries, the whole schedule's length) only
+  // once the schedule has read back from vAMSYS; the bars and the longest and shortest legs describe
+  // the routes shown.
+  const counted = countsPublic(snapshot);
+  const description = statsDescription(snapshot);
+  useEffect(() => setMeta(`Network stats · ${SITE}`, description), [description]);
   const live = snapshot.stats.all_time;
   return (
     <>
-      <PageHeader eyebrow="Network stats" title="The schedule in numbers" lede="Counted straight from the published schedule every time the site syncs. Flight activity figures appear here once live vAMSYS data is connected; nothing on this page is estimated.">
-        <dl className="header-facts">
-          <div><dt>Routes</dt><dd>{stats.routes}</dd></div>
-          <div><dt>Average leg</dt><dd>{formatNumber(stats.averageNm)} nm</dd></div>
-          <div><dt>International</dt><dd>{stats.international}</dd></div>
-          <div><dt>Countries and territories</dt><dd>{stats.countries}</dd></div>
-        </dl>
+      <PageHeader eyebrow="Network stats" title="The schedule in numbers" lede={counted
+        ? "Counted straight from the published schedule every time the site syncs. Flight activity figures appear here once live vAMSYS data is connected; nothing on this page is estimated."
+        : "Drawn from the planned schedule for our new vAMSYS airline. Nothing on this page is estimated."}>
+        {counted ? (
+          <dl className="header-facts">
+            <div><dt>Routes</dt><dd>{stats.routes}</dd></div>
+            <div><dt>Average leg</dt><dd>{formatNumber(stats.averageNm)} nm</dd></div>
+            <div><dt>International</dt><dd>{stats.international}</dd></div>
+            <div><dt>Countries and territories</dt><dd>{stats.countries}</dd></div>
+          </dl>
+        ) : null}
       </PageHeader>
       <section className="page">
         <ul className="stat-tiles">
           {stats.longest ? <li><span className="stat-tiles__label">Longest route</span><a className="stat-tiles__value" href={routeHref(stats.longest)}>{formatNumber(stats.longest.distance_nm)} nm</a><span className="sub">{routeKey(stats.longest)} {stats.longest.from}–{stats.longest.to}</span></li> : null}
           {stats.shortest ? <li><span className="stat-tiles__label">Shortest route</span><a className="stat-tiles__value" href={routeHref(stats.shortest)}>{formatNumber(stats.shortest.distance_nm)} nm</a><span className="sub">{routeKey(stats.shortest)} {stats.shortest.from}–{stats.shortest.to}</span></li> : null}
-          <li><span className="stat-tiles__label">Whole schedule, end to end</span><span className="stat-tiles__value">{formatNumber(stats.totalScheduledNm)} nm</span><span className="sub">Every route flown once</span></li>
+          {counted ? <li><span className="stat-tiles__label">Whole schedule, end to end</span><span className="stat-tiles__value">{formatNumber(stats.totalScheduledNm)} nm</span><span className="sub">Every route flown once</span></li> : null}
           {live ? <li><span className="stat-tiles__label">Flights flown (vAMSYS)</span><span className="stat-tiles__value">{formatNumber(live.flights)}</span><span className="sub">All accepted PIREPs</span></li> : null}
         </ul>
       </section>
@@ -969,7 +1023,7 @@ export function StatsPage({ snapshot }: PageProps) {
         </div>
       </section>
       <section className="page">
-        <p className="fineprint">A route counts once per direction, and for every division whose aircraft can fly it, so the division bars add up to more than {stats.routes} routes. International means at least one end outside the 50 states.</p>
+        <p className="fineprint">{`A route counts once per direction, and for every division whose aircraft can fly it, so the division bars add up to more than ${counted ? `${stats.routes} routes` : "the whole schedule"}. Dated specials are left out. International means at least one end outside the 50 states.`}</p>
       </section>
     </>
   );
@@ -990,7 +1044,8 @@ export function NotFoundPage({ snapshot, what }: PageProps & { what?: string }) 
         <a className="button button--quiet" href="#/destinations">Destinations</a>
         <a className="button button--quiet" href="#/fleet">Fleet</a>
       </p>
-      <p className="fineprint">{snapshot.routes.length} routes and {snapshot.fleet.length} aircraft types are on the schedule.</p>
+      {/* Network counts only once the schedule has read back from vAMSYS; routes with no end date, as every count. */}
+      {countsPublic(snapshot) ? <p className="fineprint">{`${undatedRoutes(snapshot.routes).length} routes and ${snapshot.fleet.length} aircraft types are on the schedule.`}</p> : null}
       <p className="hero__actions">
         {/* An event, not a prop: the airport, type and route pages render this page for unknown ids too. */}
         <button type="button" className="button button--quiet" onClick={() => window.dispatchEvent(new Event(SEARCH_EVENT))}>Search the site</button>

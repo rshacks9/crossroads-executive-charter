@@ -28,6 +28,8 @@ import { airportHref, defaultSimTypes, divisionBaseLabel, firstFlight, jumpTo, l
 import type { FirstFlight } from "./explore";
 import { capital, countWords } from "./html-facts";
 import { ACTIVITY_30, BOOKING_RULE, DISCLOSURE, FREE } from "./strings";
+import { activityFeed } from "./feed";
+import type { FeedItem } from "./feed";
 
 // The automation wording lives in content.ts, where the live map reads it too.
 export { AUTOMATION_DETAIL, AUTOMATION_DISCLOSURE, AUTOMATION_LABEL };
@@ -403,7 +405,6 @@ export function HomePage({ snapshot }: PageProps) {
               <div className="stat"><span className="stat__value">{formatCompact(all.flights)}</span><span className="stat__label">Flights, all time</span></div>
               <div className="stat"><span className="stat__value">{formatNumber(snapshot.activity?.flights_30d ?? month?.flights ?? null)}</span><span className="stat__label">Flights, last 30 days</span></div>
               <div className="stat"><span className="stat__value">{formatNumber(snapshot.activity?.hours_30d ?? null)}</span><span className="stat__label">Hours, last 30 days</span></div>
-              <div className="stat"><span className="stat__value">{formatCompact(all.passengers)}</span><span className="stat__label">Passengers carried</span></div>
               <div className="stat"><span className="stat__value">{all.average_landing_rate != null ? `${Math.abs(Math.round(all.average_landing_rate))}` : "—"}</span><span className="stat__label">Avg landing, fpm</span></div>
             </>
           ) : (
@@ -422,9 +423,11 @@ export function HomePage({ snapshot }: PageProps) {
 
       {charterCount ? (
         <section className="page">
-          <p className="callout">{`Open and upcoming charters: ${charterCount}. `}<a className="text-link" href="#/live">See the charter board</a></p>
+          <p className="callout">{`Open and upcoming charters: ${boardPhrase(snapshot.charters ?? [])}. `}<a className="text-link" href="#/live">See the charter board</a></p>
         </section>
       ) : null}
+
+      <ActivityFeed snapshot={snapshot} limit={4} upcomingOnly />
 
       <section className="page">
         <SectionHead eyebrow="Why Crossroads" title="An airline built like a real charter operator" />
@@ -443,7 +446,8 @@ export function HomePage({ snapshot }: PageProps) {
           </li>
           <li>
             <h3>Briefed before you board</h3>
-            <p>Every route has a Crew Tools briefing with live weather, runway winds, a fuel estimate and an approach card. Book on vAMSYS, dispatch with SimBrief, and Pegasus files the PIREP.</p>
+            {/* No booking claim while the schedule is still the plan (the join lede drops it too). */}
+            <p>{`Every route has a Crew Tools briefing with live weather, runway winds, a fuel estimate and an approach card. ${countsPublic(snapshot) ? "Book on vAMSYS, dispatch with SimBrief, and Pegasus files the PIREP." : "Dispatch with SimBrief, and Pegasus files the PIREP."}`}</p>
           </li>
         </ul>
       </section>
@@ -476,7 +480,7 @@ export function HomePage({ snapshot }: PageProps) {
             <div className="livery-band__copy">
               <p className="eyebrow eyebrow--on-ink">Our colours</p>
               <h2>White, charcoal and one orange line</h2>
-              <p>Our livery is a clean white fuselage with a charcoal and signal-orange cheatline, and the crossroads mark on the tail: two routes meeting at Indianapolis. It's in work now for the E190 and the Citation Mustang.</p>
+              <p>Our livery is a clean white fuselage with a charcoal and signal-orange cheatline, and the crossroads mark on the tail: two routes meeting at Indianapolis.</p>
               <a className="text-link text-link--on-ink" href="#/fleet">See the fleet →</a>
             </div>
             <figure className="livery-band__figure">
@@ -569,7 +573,8 @@ function HomeNumbers({ snapshot }: PageProps) {
     <ul className="home-numbers">
       {/* The stored route in its own direction, so the flight number matches the order of the airports. */}
       {longest ? <li><span>Longest leg</span><a href={routeHref(longest)}>{routeKey(longest)} {place(longest.from)} to {place(longest.to)} · {formatNumber(longest.distance_nm)} nm</a></li> : null}
-      {stats.topAirports[0] ? <li><span>Busiest destination</span><a href={airportHref(stats.topAirports[0].label.split(" ")[0]!)}>{stats.topAirports[0].label} · {stats.topAirports[0].value} routes</a></li> : null}
+      {/* Its route count only once the schedule has read back from vAMSYS. */}
+      {stats.topAirports[0] ? <li><span>Busiest destination</span><a href={airportHref(stats.topAirports[0].label.split(" ")[0]!)}>{countsPublic(snapshot) ? `${stats.topAirports[0].label} · ${stats.topAirports[0].value} routes` : stats.topAirports[0].label}</a></li> : null}
       <li><span>Explore</span><a href="#/stats">Network stats</a> · <a href="#/destinations">All destinations</a> · <a href="#/plan">Plan a charter</a></li>
     </ul>
   );
@@ -637,10 +642,42 @@ export function LivePage({ snapshot }: PageProps) {
           </div>
         ) : null}
         <p className="fineprint">{AUTOMATION_DISCLOSURE}</p>
+        <LeaderboardLink snapshot={snapshot} />
       </section>
       <CharterBoard snapshot={snapshot} />
+      <ActivityFeed snapshot={snapshot} limit={8} />
     </>
   );
+}
+
+/**
+ * The activity feed (feed.ts): "Now and recent" and "Coming up", each list with its own heading and left
+ * out when it is empty, and nothing at all when both are. The Live page shows both lists. Home shows only
+ * "Coming up" (`upcomingOnly`): its live cards and latest-flights table already show the flights.
+ */
+export function ActivityFeed({ snapshot, limit, upcomingOnly = false }: { snapshot: Snapshot; limit: number; upcomingOnly?: boolean }) {
+  const names = Object.fromEntries(snapshot.fleet.map((f) => [f.code, shortName(f.name)]));
+  const feed = activityFeed(snapshot, new Date(), (code) => names[code] ?? code);
+  const recent = upcomingOnly ? [] : feed.recent.slice(0, limit);
+  const upcoming = feed.upcoming.slice(0, limit);
+  if (!recent.length && !upcoming.length) return null;
+  const list = (items: FeedItem[]) => (
+    <ul className="ticks">
+      {items.map((item, i) => <li key={`${item.kind}-${i}`}>{item.text}{item.automation ? <AutomationLabel /> : null}</li>)}
+    </ul>
+  );
+  return (
+    <section className={recent.length && upcoming.length ? "page page--split" : "page"}>
+      {recent.length ? <div><SectionHead eyebrow="Activity" title="Now and recent" />{list(recent)}</div> : null}
+      {upcoming.length ? <div><SectionHead eyebrow="Activity" title="Coming up" />{list(upcoming)}</div> : null}
+    </section>
+  );
+}
+
+/** The way to #/leaderboard from the Live and Careers pages: only while its gate is open and the snapshot carries the board. */
+export function LeaderboardLink({ snapshot }: PageProps) {
+  if (!snapshot.gates?.leaderboard || !snapshot.leaderboard) return null;
+  return <p className="callout">The pilots flying the most in the last 30 days are on the <a href="#/leaderboard">leaderboard</a>.</p>;
 }
 
 // ------------------------------------------------------------------ charter board
@@ -784,16 +821,23 @@ export function FleetPage({ snapshot }: PageProps) {
   const shown = groups
     .map((group) => ({ ...group, types: group.types.filter((t) => !baseFilter || baseFor(t.code) === baseFilter) }))
     .filter((group) => group.types.length > 0);
+  // Fleet totals (types, airframes, seats, types per base and division) only once the fleet and
+  // schedule have read back from vAMSYS; each type's own figures are on its card.
+  const counted = countsPublic(snapshot);
 
   return (
     <>
-      <PageHeader eyebrow="Fleet" title="From Mustang to 777F" lede={`${snapshot.fleet.length} aircraft types and ${formatNumber(total)} airframes, every one registered N…CR. Light and mid-size aircraft live at Indianapolis Executive, everything larger at Indianapolis International.`}>
-        <dl className="header-facts">
-          <div><dt>Types</dt><dd>{snapshot.fleet.length}</dd></div>
-          <div><dt>At KTYQ</dt><dd>{ktyq}</dd></div>
-          <div><dt>At KIND</dt><dd>{snapshot.fleet.length - ktyq}</dd></div>
-          <div><dt>Passenger seats</dt><dd>{formatNumber(seats)}</dd></div>
-        </dl>
+      <PageHeader eyebrow="Fleet" title="From Mustang to 777F" lede={counted
+        ? `${snapshot.fleet.length} aircraft types and ${formatNumber(total)} airframes, every one registered N…CR. Light and mid-size aircraft live at Indianapolis Executive, everything larger at Indianapolis International.`
+        : "The planned fleet for our new vAMSYS airline, every airframe registered N…CR. Light and mid-size aircraft live at Indianapolis Executive, everything larger at Indianapolis International."}>
+        {counted ? (
+          <dl className="header-facts">
+            <div><dt>Types</dt><dd>{snapshot.fleet.length}</dd></div>
+            <div><dt>At KTYQ</dt><dd>{ktyq}</dd></div>
+            <div><dt>At KIND</dt><dd>{snapshot.fleet.length - ktyq}</dd></div>
+            <div><dt>Passenger seats</dt><dd>{formatNumber(seats)}</dd></div>
+          </dl>
+        ) : null}
       </PageHeader>
       <section className="page">
         {snapshot.unavailable.includes("aircraft") ? <p className="callout">Airframe counts could not be refreshed this time.</p> : null}
@@ -819,7 +863,7 @@ export function FleetPage({ snapshot }: PageProps) {
             <div key={group.title} className="fleet-group">
               <div className="fleet-group__head">
                 <h2 id={fleetGroupId(group.title)} tabIndex={-1}><DivisionDot index={group.index} />{group.title}</h2>
-                <span className="tag">{types.length} {types.length === 1 ? "type" : "types"}</span>
+                {counted ? <span className="tag">{types.length} {types.length === 1 ? "type" : "types"}</span> : null}
               </div>
               {group.summary ? <p className="muted fleet-group__summary">{group.summary}</p> : null}
               <ul className="fleet-grid">
@@ -873,7 +917,13 @@ export function RoutesPage({ snapshot }: PageProps) {
   const airportInView = selectedAirport && shown.some((r) => r.from === selectedAirport || r.to === selectedAirport) ? selectedAirport : null;
   const tableRoutes = airportInView ? shown.filter((r) => r.from === airportInView || r.to === airportInView) : shown;
   const airportsServed = new Set(shown.flatMap((r) => [r.from, r.to])).size;
+  // How many routes and airports a view holds only once the schedule has read back from vAMSYS: the
+  // list is the planned schedule until then, and its size is not stated.
+  const counted = countsPublic(snapshot);
   const listCount = `${tableRoutes.length} ${tableRoutes.length === 1 ? "route" : "routes"}`;
+  const listTitle = counted
+    ? (airportInView ? `${listCount} serving ${airportInView}` : `${listCount} shown`)
+    : (airportInView ? `Routes serving ${airportInView}` : "Routes shown");
 
   const chooseDivision = (name: string) => {
     setDivisionName(name);
@@ -884,7 +934,7 @@ export function RoutesPage({ snapshot }: PageProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Route explorer" title={countsPublic(snapshot) ? `${facts.routes} routes across ${facts.countries} countries and territories` : "The planned Crossroads schedule"} lede="Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time, the aircraft that fly it and a booking link. Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." />
+      <PageHeader eyebrow="Route explorer" title={counted ? `${facts.routes} routes across ${facts.countries} countries and territories` : "The planned Crossroads schedule"} lede={`Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time, the aircraft that fly it and a booking link. ${counted ? "Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." : "Every route has a Crew Tools briefing."}`} />
       <section className="page">
         {divisions.length ? (
           <div className="chips" role="group" aria-label="Filter by division">
@@ -918,12 +968,12 @@ export function RoutesPage({ snapshot }: PageProps) {
           </label>
         </form>
         <dl className="route-summary" aria-live="polite">
-          <div><dt>Routes shown</dt><dd>{shown.length}</dd></div>
-          <div><dt>Airports</dt><dd>{airportsServed}</dd></div>
+          {counted ? <div><dt>Routes shown</dt><dd>{shown.length}</dd></div> : null}
+          {counted ? <div><dt>Airports</dt><dd>{airportsServed}</dd></div> : null}
           <div><dt>Longest</dt><dd>{longest ? `${formatNumber(longest)} nm` : "—"}</dd></div>
         </dl>
         {/* The list sits below the map: the button jumps there and moves focus to its heading. */}
-        <button type="button" className="text-link text-link--button" onClick={() => jumpTo(document.getElementById("route-list"))}>{`Jump to the ${listCount}`}</button>
+        <button type="button" className="text-link text-link--button" onClick={() => jumpTo(document.getElementById("route-list"))}>{counted ? `Jump to the ${listCount}` : "Jump to the route list"}</button>
         <h2 className="visually-hidden">Route explorer</h2>
         <div className="explorer">
           <div className="explorer__map">
@@ -948,10 +998,10 @@ export function RoutesPage({ snapshot }: PageProps) {
           <ExplorerPanel snapshot={snapshot} routes={shown} selected={airportInView} onSelect={setSelectedAirport} selectedRoute={selectedRoute} onRoute={setSelectedRoute} />
         </div>
         <div className="table-title">
-          <h2 className="h3" id="route-list" tabIndex={-1}>{airportInView ? `${listCount} serving ${airportInView}` : `${listCount} shown`}</h2>
+          <h2 className="h3" id="route-list" tabIndex={-1}>{listTitle}</h2>
           {airportInView ? <button type="button" className="button button--small button--quiet" onClick={() => { setSelectedAirport(null); setSelectedRoute(null); }}>Show all</button> : null}
         </div>
-        <RouteTable routes={tableRoutes} snapshot={snapshot} caption={airportInView ? `Routes serving ${airportInView}` : "Routes shown"} />
+        <RouteTable routes={tableRoutes} snapshot={snapshot} caption={airportInView ? `Routes serving ${airportInView}` : "Routes shown"} totals={counted} />
         <p className="fineprint">Distances are great-circle. Block times are schedule estimates; your SimBrief OFP has the real figure for the day's winds.</p>
       </section>
     </>
@@ -1077,7 +1127,29 @@ export function addOnAnswer(snapshot: Snapshot, defaults: FleetType[]): string {
   const routes = routesForTypes(snapshot, defaults).length;
   const one = defaults.length === 1;
   const flies = countsPublic(snapshot) ? ` and ${one ? "flies" : "between them fly"} ${routes} of our ${networkFacts(snapshot).routes} routes` : "";
-  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024${flies}. For every other type, the fleet page names the model we use, and any model of the same type works.`;
+  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024${flies}. For every other type, the fleet page names the model we use${everyModelNamed(snapshot) ? "" : " where it is settled"}, and any model of the same type works.`;
+}
+
+/**
+ * Whether the fleet page names a simulator model for every type. A type whose model is on hold reads
+ * "<type> add-on (model to be confirmed)", so the copy says "most types" while any is.
+ */
+export function everyModelNamed(snapshot: Pick<Snapshot, "airline" | "fleet">): boolean {
+  const sim = snapshot.airline.sim_aircraft ?? {};
+  return snapshot.fleet.every((f) => {
+    const label = sim[f.code] ?? "";
+    return label.trim() !== "" && !/to be confirmed/i.test(label);
+  });
+}
+
+/** "2 charters and 1 empty leg": the charter board's charters and empty legs, counted apart. */
+export function boardPhrase(charters: readonly Pick<Charter, "kind">[]): string {
+  const legs = charters.filter((c) => c.kind === "empty_leg").length;
+  const trips = charters.length - legs;
+  return [
+    ...(trips ? [`${trips} ${trips === 1 ? "charter" : "charters"}`] : []),
+    ...(legs ? [`${legs} ${legs === 1 ? "empty leg" : "empty legs"}`] : []),
+  ].join(" and ");
 }
 
 /** The suggested first flight (explore.ts firstFlight): the starter tour's first leg, from the schedule. */
@@ -1128,7 +1200,7 @@ export function DayOneCards({ snapshot }: PageProps) {
     cards.push(
       <li key="charters" className="mini-card">
         <h3 className="h3">Open and upcoming charters</h3>
-        <p>{`${charters.length} ${charters.length === 1 ? "charter" : "charters"} open for booking now or within 72 hours.`} <a href="#/live">See them on the Live page</a>.</p>
+        <p>{`${boardPhrase(charters)} open for booking now or within 72 hours.`} <a href="#/live">See them on the Live page</a>.</p>
       </li>,
     );
   }
@@ -1151,12 +1223,12 @@ export function PilotsPage({ snapshot }: PageProps) {
   const faqs: { q: string; a: ReactNode }[] = [
     { q: "Do I need real-world flying experience?", a: "No. Bring your simulator and a willingness to fly by the book." },
     ...(defaults.length ? [{ q: "Do I need add-on aircraft?", a: addOnAnswer(snapshot, defaults) }] : []),
-    { q: "Which simulators can I use?", a: "Any simulator Pegasus ACARS supports (the vAMSYS Pegasus guide keeps the current list). Our aircraft recommendations are for MSFS 2024: the fleet page names the model we use for each type, and any model of the same type you own works." },
+    { q: "Which simulators can I use?", a: `Any simulator Pegasus ACARS supports (the vAMSYS Pegasus guide keeps the current list). Our aircraft recommendations are for MSFS 2024: the fleet page names the model we use for ${everyModelNamed(snapshot) ? "each type" : "most types"}, and any model of the same type you own works.` },
     { q: "Can I fly the big jets straight away?", a: "Yes. Every route is open to every pilot. Ranks recognise experience by hours and accepted PIREPs. They don't lock you out of aircraft." },
     { q: "Where does each flight start?", a: "Light and mid-size jets (Mustang, Premier IA, CJ4, Learjet 35A, Phenom 300E, Hawker 800XP, Citation Sovereign+, Citation X) work from Indianapolis Executive, KTYQ. Everything larger works from Indianapolis International, KIND. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm, but not the mountain fields. The Piper M600 flies only its own hop, between Westfield-Barnes and Hartford." },
     { q: "Can I fly offline?", a: "Yes. Every flight Pegasus tracks counts, online or offline." },
     { q: "Do I have to fly on VATSIM?", a: `Online or offline, your choice. If you fly online, use your CRX callsign${remark ? `, put ${VATSIM_REMARKS} in your flight plan remarks` : ""} and follow the VATSIM Code of Conduct. Among other things it says “Pilots shall monitor their flights at all times” (B3(a)) and “Only unaltered speech is permitted to be transmitted” (A14(d)). No pausing while connected. If you must step away: “If it becomes necessary to leave a pilot connection unattended, the account holder should disconnect from the network. When operating under active air traffic control, a pilot may step away for a short period of time with express permission from air traffic control” (B3(b)).` },
-    { q: "Where do I get help once I'm flying?", a: `Questions about a booking, a PIREP or your rank: ${discord ? "ask in the Discord or " : ""}add a comment on your PIREP in Phoenix; staff read comments when they look at the queue. Most answers are in the pilot handbook here and under Documents in Phoenix.` },
+    { q: "Where do I get help once I'm flying?", a: `Questions about a booking, a PIREP or your rank: ${discord ? "ask in the Discord or " : ""}add a comment on your PIREP in Phoenix; staff read comments when they look at the queue. Most answers are in the pilot handbook here.` },
     { q: "Is my name shown on this site?", a: <>No. The site shows flights by callsign. The leaderboard shows your pilot ID (for example CRX0042) only if you ask us to list it, and nothing else about you; see the <a href="#/privacy">privacy page</a>.</> },
     { q: "Is this a real airline?", a: "No. Crossroads Executive & Charter is a fictional virtual airline for flight simulation. It doesn't sell flights and isn't connected to any real operator." },
   ];
