@@ -61,7 +61,7 @@ export function ServicesPage({ snapshot }: PageProps) {
   const undated = undatedRoutes(snapshot.routes);
   return (
     <>
-      <PageHeader eyebrow="Divisions & services" title={kinds ? `${capital(countWords(kinds, "kind", "kinds"))} of flying, one airline` : "Divisions and services"} lede="Each division has its own aircraft, routes and character. They share a logbook, a career ladder and an Indianapolis home. The itineraries below are fictional trips built from routes on our real schedule." />
+      <PageHeader eyebrow="Divisions & services" title={kinds ? `${capital(countWords(kinds, "kind", "kinds"))} of flying, one airline` : "Divisions and services"} lede={`Each division has its own aircraft, routes and character. They share a logbook, a career ladder and an Indianapolis home. The itineraries below are fictional trips built from routes on our ${counted ? "published" : "planned"} schedule.`} />
       <nav className="page subnav" aria-label="Divisions">
         {SERVICES.map((s) => {
           const index = divisions.findIndex((d) => d.name === s.division);

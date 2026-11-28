@@ -517,7 +517,7 @@ export function HomePage({ snapshot }: PageProps) {
             ? <SectionHead eyebrow="Just landed" title="Latest flights" />
             : <SectionHead eyebrow="Now forming" title="The schedule" />}
           {recent.length ? (
-            <div className="table-wrap table-wrap--compact">
+            <div className="table-wrap table-wrap--compact" tabIndex={0} role="region" aria-label="Recent flights">
               {/* Stacked into cards on phones, as on the Live page: four columns and the automation label are wider than a phone. The explicit roles keep it a table for assistive technology. */}
               <table className="table table--compact" role="table">
                 <caption className="visually-hidden">Latest flights</caption>
@@ -934,7 +934,7 @@ export function RoutesPage({ snapshot }: PageProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Route explorer" title={counted ? `${facts.routes} routes across ${facts.countries} countries and territories` : "The planned Crossroads schedule"} lede={`Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time, the aircraft that fly it and a booking link. ${counted ? "Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." : "Every route has a Crew Tools briefing."}`} />
+      <PageHeader eyebrow="Route explorer" title={counted ? `${facts.routes} routes across ${facts.countries} countries and territories` : "The planned Crossroads schedule"} lede={`Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time and the aircraft that fly it. ${counted && (snapshot.airline.pilot_login_url || snapshot.airline.join_url) ? "Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." : "Every route has a Crew Tools briefing."}`} />
       <section className="page">
         {divisions.length ? (
           <div className="chips" role="group" aria-label="Filter by division">

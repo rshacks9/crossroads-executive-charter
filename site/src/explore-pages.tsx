@@ -116,9 +116,13 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-/** Where "Book on vAMSYS" goes: the pilot login once it is set, else the sign-up page, else Fly with us. */
+function bookingAvailable(snapshot: Pick<Snapshot, "airline">): boolean {
+  return countsPublic(snapshot) && !!(snapshot.airline.pilot_login_url || snapshot.airline.join_url);
+}
+
+/** Booking opens only after the schedule and a pilot portal link have both been verified. */
 function bookUrl(snapshot: Snapshot): string {
-  return snapshot.airline.pilot_login_url ?? snapshot.airline.join_url ?? "#/pilots";
+  return bookingAvailable(snapshot) ? snapshot.airline.pilot_login_url ?? snapshot.airline.join_url! : "#/pilots";
 }
 
 function typeNames(snapshot: Snapshot): Record<string, string> {
@@ -314,7 +318,7 @@ export function ExplorerPanel({ snapshot, routes, selected, onSelect, selectedRo
           <p className="explorer__types">{route.types.map((t) => <a key={t} className="chip" href={typeHref(t)}>{shortName(names[t] ?? t)}</a>)}</p>
           <p className="explorer__actions">
             <a className="button button--small" href={routeHref(route)}>Route details</a>
-            <a className="button button--small button--quiet" href={bookUrl(snapshot)} rel="noopener">Book on vAMSYS</a>
+            <a className="button button--small button--quiet" href={bookUrl(snapshot)} rel="noopener">{bookingAvailable(snapshot) ? "Book on vAMSYS" : "How to join"}</a>
           </p>
         </div>
       ) : null}
@@ -346,7 +350,7 @@ export function ExplorerPanel({ snapshot, routes, selected, onSelect, selectedRo
             <a className="text-link" href={airportHref(summary.icao)}>{summary.icao} destination page →</a>
           </>
         ) : (
-          <p className="explorer__hint">Pick an airport here or on the map to see every route from it, drawn as great circles. Choose a route for distance, block time, the types that fly it and a booking link.</p>
+          <p className="explorer__hint">Pick an airport here or on the map to see every route from it, drawn as great circles. Choose a route for distance, block time and the types that fly it.</p>
         )}
       </div>
     </aside>
@@ -627,13 +631,13 @@ export function TypePage({ snapshot, code }: PageProps & { code: string }) {
 
 // ------------------------------------------------------------------ one route
 
-/** A route page's meta description: "CRX445: Bradley International to Los Angeles International, 2,191 nm, about 5h 10m block. Bookable on vAMSYS in 3 aircraft types." */
-export function routeDescription(route: Route, snapshot: Pick<Snapshot, "airports">): string {
+/** Route facts stay described as planned until booking is actually available. */
+export function routeDescription(route: Route, snapshot: Pick<Snapshot, "airports" | "airline">): string {
   const a = snapshot.airports[route.from];
   const b = snapshot.airports[route.to];
   const distance = route.distance_nm != null ? `, ${formatNumber(route.distance_nm)} nm` : "";
   const types = `${route.types.length} aircraft ${route.types.length === 1 ? "type" : "types"}`;
-  return `${routeKey(route)}: ${a?.name ?? route.from} to ${b?.name ?? route.to}${distance}, about ${formatDuration(route.duration_min)} block. Bookable on vAMSYS in ${types}.`;
+  return `${routeKey(route)}: ${a?.name ?? route.from} to ${b?.name ?? route.to}${distance}, about ${formatDuration(route.duration_min)} block. ${bookingAvailable(snapshot) ? "Bookable on vAMSYS in" : countsPublic(snapshot) ? "Scheduled for" : "Planned for"} ${types}.`;
 }
 
 export function RoutePage({ snapshot, route }: PageProps & { route: Route | undefined }) {
@@ -659,7 +663,7 @@ export function RoutePage({ snapshot, route }: PageProps & { route: Route | unde
     <>
       <PageHeader eyebrow={`Route · ${d >= 0 ? divisions[d]!.name : "Schedule"}${route.kind === "cargo" ? " · cargo" : ""}`} title={`${key} · ${route.from} to ${route.to}`} lede={`${a?.name ?? route.from} to ${b?.name ?? route.to}. ${formatNumber(route.distance_nm)} nm great-circle, about ${formatDuration(route.duration_min)} block.`}>
         <div className="hero__actions">
-          <a className="button" href={bookUrl(snapshot)} rel="noopener">Book on vAMSYS</a>
+          <a className="button" href={bookUrl(snapshot)} rel="noopener">{bookingAvailable(snapshot) ? "Book on vAMSYS" : "How to join"}</a>
           {route.callsign ? <a className="button button--ghost" href={`#/crew?route=${encodeURIComponent(route.callsign)}`}>Crew Tools briefing</a> : null}
           <button type="button" className="button button--ghost" onClick={() => download(`${key}-briefing-card.txt`, briefingCard(snapshot, route, cardRunways))}>Download briefing card</button>
         </div>
@@ -750,7 +754,7 @@ export function PlanPage({ snapshot }: PageProps) {
   );
   return (
     <>
-      <PageHeader eyebrow="Simulation planning tool" title="Plan a charter" lede="Pick two airports and your load. We'll match it against the Crossroads fleet by planning range and capacity and point you at the routes you can book. This is a flight-sim planning aid: Crossroads is a virtual airline and doesn't sell real flights." />
+      <PageHeader eyebrow="Simulation planning tool" title="Plan a charter" lede={`Pick two airports and your load. We'll match it against the Crossroads fleet by planning range and capacity and point you at matching routes on the ${countsPublic(snapshot) ? "published" : "planned"} schedule. This is a flight-sim planning aid: Crossroads is a virtual airline and doesn't sell real flights.`} />
       <section className="page">
         <form className="filters filters--top planner" onSubmit={(e) => e.preventDefault()}>
           <label>
@@ -944,18 +948,18 @@ export function ResourcesPage({ snapshot }: PageProps) {
 
 // ------------------------------------------------------------------ network stats
 
-function BarList({ bars, label, colorFor }: { bars: Bar[]; label: string; colorFor?: (bar: Bar) => string }) {
+function BarList({ bars, label, showValues, colorFor }: { bars: Bar[]; label: string; showValues: boolean; colorFor?: (bar: Bar) => string }) {
   const max = Math.max(1, ...bars.map((b) => b.value));
   return (
     <table className="bars" aria-label={label}>
       <tbody>
         {bars.map((bar) => (
-          <tr key={bar.label} title={`${bar.label}: ${bar.value}`}>
+          <tr key={bar.label} title={showValues ? `${bar.label}: ${bar.value}` : undefined}>
             <th scope="row">{bar.href ? <a href={bar.href}>{bar.label}</a> : bar.label}</th>
             <td className="bars__cell">
               <span className="bars__bar" style={{ width: `${(bar.value / max) * 100}%`, background: colorFor?.(bar) }} />
             </td>
-            <td className="num bars__value">{bar.value}</td>
+            {showValues ? <td className="num bars__value">{bar.value}</td> : null}
           </tr>
         ))}
       </tbody>
@@ -1007,19 +1011,19 @@ export function StatsPage({ snapshot }: PageProps) {
       <section className="page stats-grid">
         <div className="stats-card">
           <h2 className="h3">Routes by division</h2>
-          <BarList bars={stats.byDivision} label="Routes by division" colorFor={(b) => divisionColor(b.index ?? 0)} />
+          <BarList bars={stats.byDivision} label="Routes by division" showValues={counted} colorFor={(b) => divisionColor(b.index ?? 0)} />
         </div>
         <div className="stats-card">
           <h2 className="h3">Routes by distance</h2>
-          <BarList bars={stats.distanceBands} label="Routes by distance band" />
+          <BarList bars={stats.distanceBands} label="Routes by distance band" showValues={counted} />
         </div>
         <div className="stats-card">
           <h2 className="h3">Busiest destinations</h2>
-          <BarList bars={stats.topAirports} label="Destinations by number of routes" />
+          <BarList bars={stats.topAirports} label="Destinations by number of routes" showValues={counted} />
         </div>
         <div className="stats-card">
           <h2 className="h3">Routes each aircraft can fly</h2>
-          <BarList bars={stats.byType} label="Routes bookable per aircraft type" />
+          <BarList bars={stats.byType} label="Routes per aircraft type" showValues={counted} />
         </div>
       </section>
       <section className="page">

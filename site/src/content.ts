@@ -146,7 +146,7 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     role: "Group and sports charter",
     range_nm: 1900,
     cruise_kt: 450,
-    blurb: "One hundred seats with the range for Cancun and the West. The first Crossroads airliner livery is on the E190.",
+    blurb: "One hundred seats with the range for Cancun and the West.",
   },
   B752: {
     role: "Charter heavy lifter",

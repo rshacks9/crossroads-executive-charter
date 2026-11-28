@@ -80,7 +80,8 @@ describe("pages render from the snapshot", () => {
   it("every route page", () => {
     for (const r of snapshot.routes) {
       const html = renderToString(<RoutePage snapshot={snapshot} route={findRoute(snapshot, r.callsign!)} />);
-      expect(html).toContain("Book on vAMSYS");
+      expect(html).toContain("How to join");
+      expect(html).not.toContain("Book on vAMSYS");
       expect(html).toContain("simbrief.com");
     }
   });
@@ -94,6 +95,16 @@ describe("pages render from the snapshot", () => {
     expect(text(renderToString(<NotFoundPage snapshot={snapshot} />))).toContain("We can't find that page");
     expect(text(renderToString(<AirportPage snapshot={snapshot} icao="ZZZZ" />))).toContain("We can't find airport ZZZZ");
     expect(text(renderToString(<TypePage snapshot={snapshot} code="B748" />))).toContain("We can't find aircraft type B748");
+  });
+
+  it("keeps planned stats bars relative until their schedule counts read back", () => {
+    const planned = renderToString(<StatsPage snapshot={snapshot} />);
+    expect(planned).toContain('class="bars__bar"');
+    expect(planned).not.toContain('bars__value');
+    expect(planned).not.toMatch(/<tr[^>]*title="/);
+    const entered = renderToString(<StatsPage snapshot={ENTERED} />);
+    expect(entered).toContain('bars__value');
+    expect(entered).toMatch(/<tr[^>]*title="/);
   });
 
   it("links Pegasus to the official vAMSYS guide everywhere it is offered", () => {
@@ -1042,11 +1053,28 @@ describe("route meta descriptions", () => {
     const short = findRoute(snapshot, "CRX751");
     const long = findRoute(snapshot, "CRX445");
     if (!short || !long) throw new Error("CRX751 or CRX445 is missing");
-    expect(routeDescription(short, snapshot)).toMatch(/Bookable on vAMSYS in 1 aircraft type[.]$/);
+    expect(routeDescription(short, snapshot)).toMatch(/Planned for 1 aircraft type[.]$/);
     expect(routeDescription(long, snapshot)).toContain(`, ${formatNumber(long.distance_nm)} nm, about `);
     expect(long.distance_nm).toBeGreaterThanOrEqual(1000);
     expect(routeDescription(long, snapshot)).toMatch(/\d,\d{3} nm/);
-    expect(routeDescription(long, snapshot)).toMatch(/in \d+ aircraft types[.]$/);
+    expect(routeDescription(long, snapshot)).toMatch(/for \d+ aircraft types[.]$/);
+  });
+
+  it("offers booking only when both the schedule and the portal link are available", () => {
+    const route = snapshot.routes[0]!;
+    const open: Snapshot = { ...ENTERED, airline: { ...ENTERED.airline, pilot_login_url: LOGIN_FIXTURE } };
+    const plannedWithLink: Snapshot = { ...snapshot, airline: { ...snapshot.airline, pilot_login_url: LOGIN_FIXTURE } };
+    for (const closed of [snapshot, ENTERED, plannedWithLink]) {
+      expect(routeDescription(route, closed)).not.toContain("Bookable");
+      const html = renderToString(<RoutePage snapshot={closed} route={route} />);
+      expect(html).toContain('href="#/pilots"');
+      expect(html).toContain("How to join");
+      expect(html).not.toContain("Book on vAMSYS");
+    }
+    expect(routeDescription(route, open)).toContain("Bookable on vAMSYS");
+    const html = renderToString(<RoutePage snapshot={open} route={route} />);
+    expect(html).toContain(`href="${LOGIN_FIXTURE}"`);
+    expect(html).toContain("Book on vAMSYS");
   });
 });
 
@@ -1197,7 +1225,7 @@ describe("the KTYQ base rule", () => {
       ...SERVICES.flatMap((s) => s.points),
       FLEET_INFO.M600?.blurb ?? "",
       ...snapshot.airline.divisions.map((d) => d.summary ?? ""),
-      ...[PilotsPage, HandbookPage, ResourcesPage, FleetPage, HomePage].map((Page) => text(renderToString(<Page snapshot={snapshot} />))),
+      ...[PilotsPage, HandbookPage, ResourcesPage, FleetPage, HomePage, PlanPage].map((Page) => text(renderToString(<Page snapshot={snapshot} />))),
     ];
     const claims = copy.filter((c) => OWN.test(c));
     if (ownHop) {
