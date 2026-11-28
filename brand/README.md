@@ -41,7 +41,7 @@ node render-logos.mjs <node_modules with playwright> <@fontsource/barlow-condens
 node render-background.mjs <node_modules with playwright>
 ```
 
-## Link-preview card
+### Previous link-preview card
 
 `render-share-image.mjs` draws `site/public/og.png` (1200x630), the image that Discord, Reddit and
 Facebook show beside a link to the site. The card carries no counts: those sites keep the image for

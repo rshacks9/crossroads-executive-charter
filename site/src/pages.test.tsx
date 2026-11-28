@@ -385,13 +385,16 @@ describe("pages render from the snapshot", () => {
   });
 
   it("takes division colours from the theme, so dots, accents and bars follow the toggle", () => {
+    // The type-page accent surrounds an image. Use a fixture now that unverified livery
+    // previews are hidden, instead of assuming the committed Mustang has a picture.
+    const withPhoto: Snapshot = { ...snapshot, fleet: snapshot.fleet.map((type) => type.code === "C510" ? { ...type, image: "https://example.test/c510.jpg" } : type) };
     expect([0, 1, 5, 6, 7, -1].map(divisionColor)).toEqual(["var(--div-0)", "var(--div-1)", "var(--div-5)", "var(--div-0)", "var(--div-1)", "var(--div-5)"]);
     expect(renderToString(<DivisionDot index={2} />)).toContain('style="background:var(--div-2)"');
     expect(renderToString(<HomePage snapshot={snapshot} />)).toContain("--accent:var(--div-0)");
     for (const html of [
       renderToString(<FleetPage snapshot={snapshot} />),
       renderToString(<ServicesPage snapshot={snapshot} />),
-      renderToString(<TypePage snapshot={snapshot} code="C510" />),
+      renderToString(<TypePage snapshot={withPhoto} code="C510" />),
     ]) expect(html).toContain("--accent:var(--div-");
     expect(renderToString(<StatsPage snapshot={snapshot} />)).toMatch(/background:var[(]--div-[0-5][)]/);
   });
