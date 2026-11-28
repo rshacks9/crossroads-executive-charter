@@ -1,0 +1,47 @@
+name: Live data health
+
+# Watches the deployed site's live data once live sync is on (repository variable LIVE_SYNC is 1). It never
+# deploys and uses no secrets: it reads the public snapshot and fails (a red run; the site is unaffected)
+# when the deploy has published a fallback for more than 2 hours, or the data is more than 6 hours old. It
+# prints only the source and the two ages in minutes.
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the deployed snapshot
+        run: |
+          if [ "${{ vars.LIVE_SYNC }}" != "1" ]; then
+            echo "Live sync is off; nothing to check."
+            exit 0
+          fi
+          curl -fsS --max-time 30 https://flycrossroads.com/data/snapshot.json -o snapshot.json
+          python3 - <<'PY'
+          import json
+          import sys
+          from datetime import datetime, timezone
+
+          doc = json.load(open("snapshot.json", encoding="utf-8"))
+          now = datetime.now(timezone.utc)
+
+          def minutes(value):
+              if not isinstance(value, str) or not value:
+                  return None
+              moment = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+              return round((now - moment).total_seconds() / 60)
+
+          generated, fallback = minutes(doc.get("generated_at")), minutes(doc.get("fallback_since"))
+          print(f"source={doc.get('source')} generated_min={generated} fallback_min={fallback}")
+          if fallback is not None and fallback > 120:
+              sys.exit("live data has fallen back for more than 2 hours")
+          if generated is None or generated > 360:
+              sys.exit("the deployed data is more than 6 hours old")
+          PY
