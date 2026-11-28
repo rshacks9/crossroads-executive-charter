@@ -2,11 +2,14 @@
 // snapshot and against fictional fixtures. Leaflet needs a DOM, so the map module is stubbed.
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Charter, Leaderboard, Snapshot } from "./data";
 
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
+// App's initial render reads the address, as in the shell tests.
+vi.stubGlobal("window", { location: { hash: "#/" } });
+afterAll(() => vi.unstubAllGlobals());
 
 const { CharterBoard, HomePage, LivePage, PilotsPage, boardPhrase, charterWindow } = await import("./pages");
 const { CareersPage } = await import("./info");

@@ -1424,7 +1424,10 @@ describe("no schedule count until the schedule reads back", () => {
       ["404", renderToString(<NotFoundPage snapshot={snapshot} />)],
     ];
     for (const [name, html] of pages) {
-      expect(text(html), name).not.toMatch(COUNT);
+      // Aircraft names can end in a number ("Boeing 757-200 routes" in a link's
+      // accessible name). Remove those known names before looking for schedule totals.
+      const withoutAircraftNames = snapshot.fleet.reduce((copy, type) => copy.replaceAll(type.name, "aircraft"), text(html));
+      expect(withoutAircraftNames, name).not.toMatch(COUNT);
       // No figure tiles for the network or a division either.
       expect(html, name).not.toContain('class="header-facts"');
       expect(html, name).not.toContain("service__facts");

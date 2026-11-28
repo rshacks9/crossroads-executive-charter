@@ -230,7 +230,9 @@ describe("the real index.html", () => {
     expect(existsSync(new URL(`../public/${icon}`, import.meta.url))).toBe(true);
     const ld = JSON.parse(/<script type="application[/]ld[+]json">([\s\S]*?)<[/]script>/.exec(indexHtml)?.[1] ?? "{}");
     expect(ld.logo).toBe(`https://flycrossroads.com/${icon}`);
-    expect(read("../public/robots.txt").split(/\r?\n/).filter(Boolean)).toEqual(["User-agent: *", "Allow: /"]);
+    expect(read("../public/robots.txt").split(/\r?\n/).filter(Boolean)).toEqual([
+      "User-agent: *", "Allow: /", "Sitemap: https://flycrossroads.com/sitemap.xml",
+    ]);
   });
 });
 

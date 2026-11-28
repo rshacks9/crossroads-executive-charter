@@ -54,19 +54,22 @@ describe("snapshot contract", () => {
 
   it("accepts the snapshot the Python sync writes", () => {
     expect(isSnapshot(snapshot)).toBe(true);
+    expect(snapshot.schema).toBe("crossroads-public/2");
     expect(snapshot.source).toBe("preview");
+    // Schema 1 remains readable while cached snapshots from the previous site expire.
+    expect(isSnapshot({ ...snapshot, schema: "crossroads-public/1" })).toBe(true);
   });
 
   it("rejects other shapes", () => {
     expect(isSnapshot(null)).toBe(false);
-    expect(isSnapshot({ ...snapshot, schema: "crossroads-public/2" })).toBe(false);
+    expect(isSnapshot({ ...snapshot, schema: "crossroads-public/999" })).toBe(false);
     expect(isSnapshot({ ...snapshot, source: "made-up" })).toBe(false);
     expect(isSnapshot({ ...snapshot, live: undefined })).toBe(false);
   });
 
   it("loadSnapshot validates and surfaces HTTP failures", async () => {
     const ok = (async () => new Response(JSON.stringify(snapshot), { status: 200 })) as typeof fetch;
-    await expect(loadSnapshot(ok)).resolves.toMatchObject({ schema: "crossroads-public/1" });
+    await expect(loadSnapshot(ok)).resolves.toMatchObject({ schema: "crossroads-public/2" });
     const missing = (async () => new Response("", { status: 404 })) as typeof fetch;
     await expect(loadSnapshot(missing)).rejects.toThrow("404");
     const wrong = (async () => new Response("{}", { status: 200 })) as typeof fetch;
