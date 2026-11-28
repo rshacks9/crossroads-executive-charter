@@ -1,7 +1,7 @@
 {
  "schema": "crossroads-public/2",
  "source": "preview",
- "generated_at": "2026-11-28T17:35:09Z",
+ "generated_at": "2026-11-28T17:55:54Z",
  "unavailable": [],
  "airline": {
   "divisions": [
@@ -84,7 +84,7 @@
   "short_name": "Crossroads",
   "tagline": "Executive and charter flying from the Crossroads of America.",
   "join_url": null,
-  "pilot_login_url": "https://vamsys.io/login/crossroads",
+  "pilot_login_url": null,
   "discord_url": null,
   "contact_email": null,
   "group_flight": {
