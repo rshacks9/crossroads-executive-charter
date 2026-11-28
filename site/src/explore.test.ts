@@ -149,7 +149,7 @@ describe("airports", () => {
     const busy = servedAirports(snapshot).map((a) => airportSummary(snapshot, a.icao)).find((s) => !s.isBase && s.types.length > 3);
     if (!busy) throw new Error("no destination with more than three types");
     const blurb = destinationBlurb(busy, names, (c) => c);
-    expect(blurb).toMatch(/Bookable aircraft: \d+ types, including the [A-Z0-9]+ and the [A-Z0-9]+[.]$/);
+    expect(blurb).toMatch(/Eligible aircraft: \d+ types, including the [A-Z0-9]+ and the [A-Z0-9]+[.]$/);
     expect(blurb).not.toMatch(/types, from the/);
   });
 
