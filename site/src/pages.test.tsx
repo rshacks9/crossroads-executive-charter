@@ -595,7 +595,8 @@ describe("pages render from the snapshot", () => {
     expect(briefings.length).toBeGreaterThan(0);
     expect(briefings).toHaveLength((services.match(/Open the briefing/g) ?? []).length);
     const resources = render(<ResourcesPage snapshot={snapshot} />);
-    expect(resources.match(/<h3 class="h3"><a href="https:/g)).toHaveLength(3);
+    // The vAMSYS pilot hub card shows only once the login link is set; SimBrief and Pegasus always.
+    expect(resources.match(/<h3 class="h3"><a href="https:/g)).toHaveLength(snapshot.airline.pilot_login_url ? 3 : 2);
     expect(resources).not.toMatch(/<h2 class="h3"><a /);
   });
 });
