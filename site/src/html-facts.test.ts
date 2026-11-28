@@ -135,7 +135,7 @@ describe("wording", () => {
 
 describe("filling placeholders", () => {
   it("escapes values for HTML text and attributes", () => {
-    expect(escapeHtml(`Tom & "Jerry" <b> it's`)).toBe("Tom &amp; &quot;Jerry&quot; &lt;b&gt; it&#39;s");
+    expect(escapeHtml(`Example & "Jerry" <b> it's`)).toBe("Example &amp; &quot;Jerry&quot; &lt;b&gt; it&#39;s");
     expect(fillHtmlFacts('<title>{{t}}</title><meta content="{{ t }}">', { t: 'A & "B"' })).toBe(
       '<title>A &amp; &quot;B&quot;</title><meta content="A &amp; &quot;B&quot;">',
     );
