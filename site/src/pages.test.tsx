@@ -851,7 +851,7 @@ describe("flights flown by automation", () => {
 });
 
 describe("the Discord link", () => {
-  // A stand-in address for the test only: site.config.json keeps discord_url null until the Discord exists.
+  // A stand-in address for the test only: the tests do not depend on the real invite in site.config.json.
   const invite = "https://discord.example/crossroads";
   // The link shows once both are set: the invite, and features.discord for the open server.
   const withDiscord: Snapshot = withFeatures({ ...snapshot, airline: { ...snapshot.airline, discord_url: invite } }, { discord: true });
@@ -863,11 +863,16 @@ describe("the Discord link", () => {
     renderToString(<Footer snapshot={s} />),
   ];
 
-  it("shows nothing about Discord while discord_url is null", () => {
+  it("shows nothing about Discord until both the invite and features.discord are set", () => {
     const config = JSON.parse(readFileSync(new URL("../../site.config.json", import.meta.url), "utf-8"));
-    expect(config.discord_url).toBeNull();
-    expect(snapshot.airline.discord_url).toBeNull();
-    for (const html of [...everyPage(snapshot), renderToString(<Footer snapshot={null} />)]) expect(html).not.toMatch(/discord/i);
+    // The owner's invite may sit in the config before the server opens; the site shows it only with features.discord.
+    if (config.discord_url !== null) expect(config.discord_url).toMatch(/^https:\/\/discord\.gg\/\w+$/);
+    const withoutDiscord: Snapshot = { ...snapshot, airline: { ...snapshot.airline, discord_url: null } };
+    const inviteOnly: Snapshot = withFeatures({ ...snapshot, airline: { ...snapshot.airline, discord_url: invite } }, { discord: false });
+    const switchOnly: Snapshot = withFeatures(withoutDiscord, { discord: true });
+    for (const s of [withoutDiscord, inviteOnly, switchOnly]) {
+      for (const html of [...everyPage(s), renderToString(<Footer snapshot={null} />)]) expect(html).not.toMatch(/discord/i);
+    }
   });
 
   it("links Join the Discord on the join page and in the footer once discord_url is set", () => {
