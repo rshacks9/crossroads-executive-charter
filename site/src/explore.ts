@@ -11,7 +11,7 @@ import type { Tour } from "./content";
 
 export const PAGES = [
   "", "fleet", "routes", "destinations", "services", "plan", "live", "careers", "handbook",
-  "resources", "stats", "crew", "news", "about", "pilots",
+  "resources", "stats", "crew", "news", "about", "pilots", "privacy",
 ] as const;
 export type PagePath = (typeof PAGES)[number];
 
@@ -497,6 +497,7 @@ const PAGE_ENTRIES: { title: string; subtitle: string; href: string; terms: stri
   { title: "Live flights", subtitle: "Flights in progress", href: "#/live", terms: "live flights tracking map" },
   { title: "News and NOTAMs", subtitle: "From the ops desk", href: "#/news", terms: "news notam updates" },
   { title: "About", subtitle: "Built at the Crossroads of America", href: "#/about", terms: "about indianapolis" },
+  { title: "Privacy", subtitle: "What this site loads and stores", href: "#/privacy", terms: "privacy cookies tracking data hosting" },
 ];
 
 export function buildSearchIndex(snapshot: Pick<Snapshot, "routes" | "airports" | "fleet">): SearchEntry[] {
@@ -700,9 +701,9 @@ export function briefingCard(snapshot: Pick<Snapshot, "airports" | "fleet" | "ai
     "ON THE DAY",
     "[ ] 250 kt below 10,000 ft (US) unless ATC says otherwise",
     "[ ] Stabilised by 1,000 ft in cloud, 500 ft visual - or go around",
-    "[ ] Target touchdown 60-250 fpm",
+    "[ ] Smooth touchdown: up to 250 fpm",
     "[ ] Leave Pegasus running until engines are off at the gate",
-    "[ ] Diversions, go-arounds and firm landings go in the PIREP comments",
+    "[ ] PIREP comment optional: a line helps if anything was unusual",
     line,
     `Generated from the published Crossroads schedule.`,
   ].join("\n");

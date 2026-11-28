@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Snapshot, isStale, keepSnapshot, loadSnapshot, relativeAge } from "./data";
+import { type Snapshot, isStale, keepSnapshot, loadSnapshot, relativeAge, schedulePlanned } from "./data";
 import { Ago, useMinute } from "./clock";
 import { CREW_DESCRIPTION, CrewPage } from "./crew";
 import { AboutPage, CareersPage, HandbookPage, NewsPage, ServicesPage } from "./info";
 import { DISCORD_LABEL, FleetPage, HomePage, LivePage, PilotsPage, RoutesPage } from "./pages";
 import { AirportPage, DestinationsPage, NotFoundPage, PlanPage, ResourcesPage, RoutePage, SearchDialog, StatsPage, TypePage } from "./explore-pages";
+import { PrivacyPage } from "./privacy";
 import type { Location } from "./explore";
 import { SEARCH_EVENT, findRoute, isSearchShortcut, parseLocation, setMeta } from "./explore";
 import { DEFAULT_AIRLINE_NAME, countsFromSnapshot, homeTitle, siteDescription } from "./html-facts";
@@ -26,6 +27,7 @@ export const ROUTES = [
   { path: "crew", label: "Crew Tools", nav: true, description: CREW_DESCRIPTION },
   { path: "news", label: "News", nav: true, description: "Launch news, fleet and network changes and standing NOTAMs." },
   { path: "about", label: "About", nav: false, description: "Crossroads Executive & Charter, a fictional virtual airline built at the Crossroads of America, Indianapolis." },
+  { path: "privacy", label: "Privacy", nav: false, description: "What this site loads and stores, who hosts it, and how pilot IDs are shown." },
   { path: "pilots", label: "Fly with us", nav: true, description: "How to join Crossroads on vAMSYS and fly your first flight, from sign-up to accepted PIREP." },
 ] as const;
 
@@ -129,7 +131,7 @@ function ThemeToggle() {
 
 /**
  * The site footer. The Elsewhere links appear only for what site.config.json sets: the vAMSYS sign-up
- * page while registration is open, the pilot login, the Discord once discord_url is set, and a contact.
+ * page while registration is open, the pilot login, the Discord once discord_url is set and features.discord is on, and a contact.
  */
 export function Footer({ snapshot }: { snapshot: Snapshot | null }) {
   const airline = snapshot?.airline;
@@ -159,6 +161,7 @@ export function Footer({ snapshot }: { snapshot: Snapshot | null }) {
               <li><a href="#/services">Divisions &amp; services</a></li>
               <li><a href="#/about">About</a></li>
               <li><a href="#/news">News &amp; NOTAMs</a></li>
+              <li><a href="#/privacy">Privacy</a></li>
             </ul>
           </div>
           <div>
@@ -178,7 +181,7 @@ export function Footer({ snapshot }: { snapshot: Snapshot | null }) {
               {/* Only while registration is open (pages.tsx registrationOpen). */}
               {airline?.join_url ? <li><a href={airline.join_url} rel="noopener">Register on vAMSYS</a></li> : null}
               {airline?.pilot_login_url ? <li><a href={airline.pilot_login_url} rel="noopener">Pilot login (vAMSYS)</a></li> : null}
-              {airline?.discord_url ? <li><a href={airline.discord_url} rel="noopener">{DISCORD_LABEL}</a></li> : null}
+              {airline?.discord_url && airline.features?.discord === true ? <li><a href={airline.discord_url} rel="noopener">{DISCORD_LABEL}</a></li> : null}
               {airline?.contact_email ? <li><a href={`mailto:${airline.contact_email}`}>Contact</a></li> : null}
             </ul>
           </div>
@@ -187,8 +190,9 @@ export function Footer({ snapshot }: { snapshot: Snapshot | null }) {
         <p className="footer__meta">
           {snapshot ? (
             <>
-              {/* The preview is a copy of the vAMSYS schedule; its build time is when the weather was last refreshed. */}
-              {snapshot.source === "preview" ? "Schedule copied from vAMSYS · weather refreshed" : `${snapshot.source === "vamsys" ? "Live data from vAMSYS" : "Sample data only"} · updated`}{" "}
+              {/* The preview is the published schedule: the plan for the new airline until it has been compared with
+                  vAMSYS, then a copy of it. Its build time is when the weather was last refreshed. */}
+              {snapshot.source === "preview" ? `${schedulePlanned(snapshot) ? "Planned schedule" : "Schedule copied from vAMSYS"} · weather refreshed` : `${snapshot.source === "vamsys" ? "Live data from vAMSYS" : "Sample data only"} · updated`}{" "}
               <time dateTime={snapshot.generated_at}><Ago iso={snapshot.generated_at} /></time> ·{" "}
             </>
           ) : null}
@@ -221,7 +225,17 @@ export function NavCount({ n }: { n: number }) {
   );
 }
 
-/** The banner under the masthead: sample or preview data, or a stale snapshot (checked once a minute). */
+/** The fallback banner: live data was connected but could not be refreshed, so the published schedule is shown. */
+export const FALLBACK_NOTICE =
+  "Live vAMSYS data could not be refreshed. Showing the published schedule; live tracking and statistics return with the next successful sync.";
+/** The preview banner while the schedule is still the plan for the new airline (not yet compared with vAMSYS). */
+export const PLANNED_NOTICE =
+  "This is the planned schedule for our new vAMSYS airline. Live tracking and statistics switch on once the vAMSYS data connection is enabled.";
+/** The preview banner once the schedule matches what vAMSYS holds. */
+export const ENTERED_NOTICE =
+  "Fleet and schedule are published. Live tracking and statistics switch on once the vAMSYS data connection is enabled.";
+
+/** The banner under the masthead: sample or preview data, a live-sync fallback, or a stale snapshot (checked once a minute). */
 export function DataNotice({ snapshot }: { snapshot: Snapshot | null }) {
   useMinute();
   if (snapshot?.source === "sample") {
@@ -231,10 +245,13 @@ export function DataNotice({ snapshot }: { snapshot: Snapshot | null }) {
       </div>
     );
   }
+  if (snapshot?.source === "preview" && snapshot.unavailable.includes("vamsys")) {
+    return <div className="notice notice--preview" role="status">{FALLBACK_NOTICE}</div>;
+  }
   if (snapshot?.source === "preview") {
     return (
       <div className="notice notice--preview" role="status">
-        <strong>Now forming.</strong> Fleet and schedule are published. Live tracking and statistics switch on once the vAMSYS data connection is enabled.
+        <strong>Now forming.</strong> {schedulePlanned(snapshot) ? PLANNED_NOTICE : ENTERED_NOTICE}
       </div>
     );
   }
@@ -322,7 +339,7 @@ export function App() {
     const name = snapshot?.airline.name ?? DEFAULT_AIRLINE_NAME;
     setMeta(
       route.path ? `${route.label} · ${name}` : homeTitle(name),
-      route.description || siteDescription(countsFromSnapshot(snapshot), Boolean(snapshot?.airline.join_url)),
+      route.description || siteDescription(countsFromSnapshot(snapshot), Boolean(snapshot?.airline.join_url), snapshot ? schedulePlanned(snapshot) : false),
     );
   }, [loc, snapshot]);
 
@@ -368,7 +385,8 @@ export function App() {
 
   // Every page but Home, in ROUTES order so "Fly with us" stays last. Pages without a place in the
   // desktop bar (nav: false) are listed in the menu only: .nav__extra is hidden from 1361 px.
-  const navRoutes = ROUTES.filter((r) => r.path);
+  // The privacy page is linked from the footer and the join page, not the menu.
+  const navRoutes = ROUTES.filter((r) => r.path && r.path !== "privacy");
 
   return (
     <div className="shell">
@@ -471,6 +489,8 @@ export function App() {
           <NewsPage snapshot={snapshot} />
         ) : path === "pilots" ? (
           <PilotsPage snapshot={snapshot} />
+        ) : path === "privacy" ? (
+          <PrivacyPage />
         ) : path === "crew" ? (
           <CrewPage snapshot={snapshot} />
         ) : (

@@ -2,6 +2,7 @@
 // figures, sample itineraries, SOPs, news). Everything numeric about the airline's activity still
 // comes from snapshot.json; nothing here may claim members, statistics, awards or real-world status.
 
+import type { FeatureKey } from "./data";
 import { capital, numberWord } from "./html-facts";
 
 /** The label on a flight that site.config.json lists under automation_flights. */
@@ -62,7 +63,7 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     role: "Light jet, single pilot",
     range_nm: 1150,
     cruise_kt: 450,
-    blurb: "The Premier IA is quicker than the Mustang with a roomier cabin. It flew the first setup test flight, CRX115 to Chicago Midway, while the airline was being built.",
+    blurb: "The Premier IA is quicker than the Mustang with a roomier cabin.",
   },
   C25C: {
     role: "Light jet workhorse",
@@ -98,7 +99,7 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     role: "High-speed mid-size",
     range_nm: 2900,
     cruise_kt: 500,
-    blurb: "The fastest and largest jet we base at KTYQ. It flew CRX121 to Hartford on a setup test flight while the airline was being built.",
+    blurb: "The fastest and largest jet we base at KTYQ.",
   },
   C700: {
     role: "Super-midsize",
@@ -173,6 +174,12 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     cruise_kt: 490,
     blurb: "The heaviest lift we fly, on every cargo route from Indianapolis to Alaska and Europe.",
   },
+  GLEX: {
+    role: "Long-range large cabin",
+    range_nm: 5600,
+    cruise_kt: 480,
+    blurb: "Thirteen seats and the range to reach Europe nonstop from Indianapolis. The latest addition to the Crossroads line.",
+  },
 };
 
 // ------------------------------------------------------------------ services
@@ -191,6 +198,19 @@ export interface Service {
   pitch: string;
   points: string[];
   itinerary: { title: string; legs: ItineraryLeg[] };
+}
+
+/**
+ * Copy that names the Global 6000 next to the other large-cabin jets. The type is left out of the site's
+ * data until features.glex is true, and so is every sentence here: withGlex returns the plain text until then.
+ */
+export const GLEX_WORDING: Readonly<Record<string, string>> = {
+  "Longitude, G650 and G700 at KIND for coast-to-coast and transatlantic trips": "Longitude, G650, G700 and Global 6000 at KIND for coast-to-coast and transatlantic trips",
+  "Longitude, G650, G700": "Longitude, G650, G700, Global 6000",
+};
+
+export function withGlex(text: string, glex: boolean): string {
+  return glex ? GLEX_WORDING[text] ?? text : text;
 }
 
 export const SERVICES: Service[] = [
@@ -282,13 +302,35 @@ export const SERVICES: Service[] = [
 export const PEGASUS_URL = "https://vamsys.co.uk/docs/pegasus/pegasus-acars";
 
 /**
- * The Crossroads rules on vAMSYS, which pilots accept when they register (verified 2026-11-12: 200,
- * the Booking and PIREP Guide with the airline rules; public, no sign-in needed).
+ * Where pilots get Pegasus. Phoenix lists Resources → Pegasus ACARS only once the airline's ACARS page
+ * exists (features.acars_page); until then the vAMSYS guide is the way to it.
  */
-export const RULES_URL = "https://vamsys.io/crossroads/rules";
+export function pegasusDownload(acarsPage: boolean): string {
+  return acarsPage
+    ? "In Phoenix, open Resources → Pegasus ACARS to download it."
+    : "Download Pegasus ACARS from the vAMSYS Pegasus guide and sign in with your vAMSYS email and password.";
+}
 
-/** The one VATSIM flight plan remark for Crossroads flights, wherever the site tells pilots what to file. */
+/**
+ * The Crossroads rules page on vAMSYS (the page pilots accept when they register), built from the
+ * airline's login link: https://vamsys.io/<slug>/rules. Null while site.config.json pilot_login_url is
+ * unset, because the new airline's link has not been read back yet; every rules link is hidden then.
+ */
+export function rulesUrl(airline: { pilot_login_url?: string | null }): string | null {
+  const match = /^https:[/][/]vamsys[.]io[/]login[/]([A-Za-z0-9-]+)[/]?$/.exec(airline.pilot_login_url ?? "");
+  return match ? `https://vamsys.io/${match[1]}/rules` : null;
+}
+
+/**
+ * The one VATSIM flight plan remark for Crossroads flights. The site tells pilots to file it only once
+ * the new airline's VATSIM NOTAM carries it (features.remark_notam); until then it is not shown at all.
+ */
 export const VATSIM_REMARKS = "CALLSIGN/CROSSROADS";
+
+/** The remark sentence, or null while features.remark_notam is false. */
+export function remarkSentence(remarkNotam: boolean): string | null {
+  return remarkNotam ? `Put ${VATSIM_REMARKS} in your flight plan remarks.` : null;
+}
 
 // ------------------------------------------------------------------ handbook
 
@@ -316,14 +358,16 @@ export const FUEL_POLICY: string[] = [
   "Final reserve is 45 minutes at holding fuel flow on every Crossroads flight. Crew Tools uses the same figure.",
   "File an alternate whenever the destination forecast is below VFR or the TAF has TEMPO or PROB groups for low ceilings.",
   "Plan for winter westbound headwinds on the long light-jet legs (Van Nuys, Scottsdale, Las Vegas) and accept a fuel stop if the numbers say so.",
-  "Never land with less than final reserve. If you expect to, divert. A diversion PIREP with a comment is good airmanship.",
+  "Never land with less than final reserve. If you expect to, divert. A diversion is good airmanship and is never punished.",
 ];
 
+/** Touchdown bands as the PIREP rules name them. Points and review rules are added once the new airline's scoring reads back. */
 export const LANDING_RATES: { band: string; label: string; tone: "good" | "ok" | "warn" | "bad" }[] = [
-  { band: "60–250 fpm", label: "Target. A firm, positive touchdown in the zone", tone: "good" },
-  { band: "250–400 fpm", label: "Acceptable, especially on short or wet runways", tone: "ok" },
-  { band: "400–600 fpm", label: "Firm. Add a line about it in your PIREP comments", tone: "warn" },
-  { band: "Over 600 fpm", label: "Hard landing. Note it in the PIREP and expect a staff review", tone: "bad" },
+  { band: "Up to 250 fpm", label: "Smooth", tone: "good" },
+  { band: "251–400 fpm", label: "Firm", tone: "ok" },
+  { band: "401–600 fpm", label: "Hard", tone: "warn" },
+  { band: "601–800 fpm", label: "Very hard", tone: "bad" },
+  { band: "Over 800 fpm", label: "Excessive", tone: "bad" },
 ];
 
 export const SOP_RULES: { title: string; body: string; link?: { href: string; label: string } }[] = [
@@ -331,8 +375,8 @@ export const SOP_RULES: { title: string; body: string; link?: { href: string; la
   { title: "Gate to gate with Pegasus", link: { href: PEGASUS_URL, label: "Pegasus ACARS guide (vAMSYS docs)" }, body: "Start Pegasus before engine start and leave it running until the engines are off at the gate. No slew, no time acceleration, no in-flight refuelling. If real life calls on an offline flight, pause and say so in your PIREP comments. On VATSIM, never pause a connected aircraft. If you must step away, disconnect first; under active ATC, a short break needs the controller's express permission." },
   { title: "Stabilised or go around", body: "On speed, on path and configured by 1,000 ft above the airport in cloud and 500 ft in visual conditions. If you aren't, go around. Nobody is penalised for a go-around." },
   { title: "Speed and altitude discipline", body: "250 kt below 10,000 ft in the US unless ATC says otherwise. Respect published SID and STAR restrictions and any noise abatement procedure published for the airport." },
-  { title: "Online or offline", body: `Fly on VATSIM if you like. You don't have to. Online, use your CRX callsign, follow the network's rules and put ${VATSIM_REMARKS} in your flight plan remarks. Make every radio call yourself, by voice or text. No pausing or time acceleration while connected.` },
-  { title: "Write it up", body: "PIREP comments are read. Diversions, go-arounds, technical issues and firm landings all belong there. Honest write-ups are part of the job." },
+  { title: "Online or offline", body: "Fly on VATSIM if you like. You don't have to. Online, use your CRX callsign and follow the VATSIM Code of Conduct. Make every radio call yourself, by voice or text. No pausing or time acceleration while connected." },
+  { title: "Write it up", body: "A PIREP comment is optional. If something unusual happened, a line helps staff, but a blank comment is normal and never holds up your PIREP." },
 ];
 
 // ------------------------------------------------------------------ tours (vAMSYS Activities)
@@ -346,32 +390,15 @@ export interface Tour {
   legs: [string, string][];
   /** The beginner tour: its first leg is the suggested first flight on the Fly with us page. */
   starter?: boolean;
+  /** Shown only while this site.config.json feature switch is true. */
+  requires?: FeatureKey;
 }
 
-export const TOURS: Tour[] = [
-  {
-    name: "Ski Season Tour 2026-27",
-    window: "11 November 2026 to 15 April 2027",
-    points: 500,
-    summary: "Four mountain fields from Indianapolis Executive in any KTYQ jet except the Citation Mustang and Premier IA. Brief the terrain and the hot-and-high numbers on every leg.",
-    legs: [["KTYQ", "KEGE"], ["KEGE", "KTYQ"], ["KTYQ", "KASE"], ["KASE", "KTYQ"], ["KTYQ", "KJAC"], ["KJAC", "KTYQ"], ["KTYQ", "KSUN"], ["KSUN", "KTYQ"]],
-  },
-  {
-    name: "Across the Pond: Transatlantic Executive Tour",
-    window: "11 November 2026 to 30 June 2027",
-    points: 750,
-    summary: "Three European business capitals from KIND in the G650, G700, A340 or A380, with a North Atlantic crossing on every leg.",
-    legs: [["KIND", "LFPB"], ["LFPB", "KIND"], ["KIND", "LSGG"], ["LSGG", "KIND"], ["KIND", "LSZH"], ["LSZH", "KIND"]],
-  },
-  {
-    name: "Crossroads Circuit",
-    window: "11 November 2026 to 31 December 2027",
-    points: 300,
-    summary: "Eight short legs out of Indianapolis Executive, each about an hour or less, in any KTYQ light or mid-size jet. A good way to learn a new type.",
-    starter: true,
-    legs: [["KTYQ", "KSDF"], ["KSDF", "KTYQ"], ["KTYQ", "KMDW"], ["KMDW", "KTYQ"], ["KTYQ", "KCMH"], ["KCMH", "KTYQ"], ["KTYQ", "KBNA"], ["KBNA", "KTYQ"]],
-  },
-];
+/**
+ * Tours listed on the site. Empty until each tour reads back on the new vAMSYS airline with its start
+ * date filled; an entry with `requires` shows only while that feature switch is true.
+ */
+export const TOURS: Tour[] = [];
 
 // ------------------------------------------------------------------ news / NOTAMs
 
@@ -383,110 +410,8 @@ export interface NewsItem {
   link?: { href: string; label: string };
 }
 
-export const NEWS: NewsItem[] = [
-  {
-    date: "2026-11-15",
-    kind: "Fleet",
-    title: "Citation Sovereign+ and Piper M500 join KTYQ",
-    body: "Cessna Citation Sovereign+ N680CR and Piper M500 N500CR are now listed with the Executive division at Indianapolis Executive. The Sovereign+ flies almost every light and mid-size route from KTYQ, including Key West, Hilton Head, Palomar and the mountain fields. The M500 turboprop flies the shorter executive routes, up to about 800 nm, but not the mountain fields.",
-    link: { href: "#/fleet/C680", label: "Citation Sovereign+" },
-  },
-  {
-    date: "2026-11-12",
-    kind: "Network",
-    title: "Network now 316 routes",
-    body: "Six routes are new: CRX749/750 between KTYQ and Westfield-Barnes for the seven KTYQ jets, CRX751/752 between Westfield-Barnes and Hartford for the Piper M600, and CRX445/446, Hartford to Los Angeles coast to coast in the A340-600, G650 or G700. Westfield-Barnes is the network's 113th airport.",
-    link: { href: "#/routes", label: "Explore the network" },
-  },
-  {
-    date: "2026-11-12",
-    kind: "Fleet",
-    title: "Piper M600 joins the fleet",
-    body: "Piper M600 N600CR, our only turboprop, is listed with the Executive division at KTYQ. It flies one pair, CRX751/752, the 13 nm hop between Westfield-Barnes (KBAF) and Bradley International at Hartford (KBDL). Reach Westfield-Barnes on CRX749 from KTYQ, or by Jumpseat in Phoenix.",
-    link: { href: "#/fleet/M600", label: "Piper M600" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "Fleet",
-    title: "Phenom 300E joins KTYQ",
-    body: "Embraer Phenom 300E N300CR is now based at Indianapolis Executive and flies every KTYQ and point-to-point light-jet route within its 1,950 nm planning range, including the mountain airports, the Caribbean and London City.",
-    link: { href: "#/fleet/E55P", label: "Phenom 300E" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "Network",
-    title: "Network now 310 routes; airport restrictions applied",
-    body: "Sixteen routes are new: a KTYQ-KIND positioning leg (CRX733/734), Martha's Vineyard from KTYQ and Teterboro, Van Nuys-Las Vegas, Denver Centennial-Aspen, Opa-locka-Nassau, White Plains-Boca Raton and Chicago Midway-Teterboro. With them and the two Columbus legs flown in the Crossroads Circuit (CRX731/732), the schedule has 310 routes. Fleets were also tidied to match real airport limits: no Gulfstreams at Aspen (95 ft wingspan limit) or London City (steep approach), no A220 at Teterboro (weight limit), and no A340-600 at Van Nuys, Luton or St Maarten.",
-    link: { href: "#/routes", label: "Explore the network" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "News",
-    title: "New tour: Crossroads Circuit",
-    body: "Eight short legs from KTYQ to Louisville, Chicago Midway, Columbus and Nashville and back, in any KTYQ jet, for 300 points. It runs until 31 December 2027. Register under Events in Phoenix, the vAMSYS pilot portal.",
-    link: { href: "#/careers", label: "Tour legs and details" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "Network",
-    title: "Network now 292 routes",
-    body: "We added 134 routes and 39 airports, taking the schedule from 158 to 292 routes at 111 airports. New light-jet flying from KTYQ to Sun Valley, Montrose, Steamboat, Bozeman, Truckee, the Caribbean and the Northeast; Munich, Zurich, Madrid, Milan Linate and Shannon from KIND, plus a Liege cargo run; and a new CRX701 block for KTYQ and point-to-point legs. The routes to Honolulu, Jackson Hole, Nassau, Providenciales, New Orleans, Philadelphia, Hilton Head and Cleveland Burke Lakefront are back on the schedule too.",
-    link: { href: "#/routes", label: "Explore the network" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "News",
-    title: "Two tours open: Ski Season 2026-27 and Across the Pond",
-    body: "The Ski Season Tour 2026-27 (8 legs, KTYQ to Vail, Aspen, Jackson Hole and Sun Valley and back) runs until 15 April 2027. Across the Pond (6 legs, KIND to Paris Le Bourget, Geneva and Zurich and back) runs until 30 June 2027. Register for both under Events in Phoenix, the vAMSYS pilot portal; finishing a tour earns bonus points.",
-    link: { href: "#/careers", label: "Tour legs and details" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "News",
-    title: "Setup test flights",
-    body: "While the airline was being built, the founder's automation tools flew three setup test flights: CRX115 Indianapolis Executive to Chicago Midway in the Premier IA, CRX116 back to KTYQ in the Citation Mustang, and CRX121 KTYQ to Hartford Bradley in the Citation X. They were tests of the airline's setup, not pilot flights.",
-    link: { href: "#/routes", label: "See the routes" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "Network",
-    title: "Network expansion: 100 new routes",
-    body: "Fifty new route pairs and 40 new airports are now live in vAMSYS, among them Vail, Geneva, Nice, Farnborough, Cancun, Bermuda and Toronto, plus new sports-charter cities from Seattle to Minneapolis. The Hawker 800XP and Citation X were added to the existing KTYQ routes in the same import. Every route on this site can be booked.",
-    link: { href: "#/routes", label: "Explore the network" },
-  },
-  {
-    date: "2026-11-11",
-    kind: "Fleet",
-    title: "Premier IA, Citation X and Hawker 800XP join KTYQ",
-    body: "Three new jets at Indianapolis Executive: Beechcraft Premier IA N390CR, Cessna Citation X N750CR and Hawker 800XP N800CR. The Hawker and Citation X are now on most light/mid executive routes within their range.",
-    link: { href: "#/fleet", label: "Meet the fleet" },
-  },
-  {
-    date: "2026-11-10",
-    kind: "Fleet",
-    title: "First Crossroads liveries for the Mustang and E190",
-    body: "Our livery is white with a charcoal and orange cheatline and the crossroads mark on the tail. It's in work for the Citation Mustang and the E190, and preview renders are on the fleet page.",
-    link: { href: "#/fleet", label: "See the renders" },
-  },
-  {
-    date: "2026-11-10",
-    kind: "NOTAM",
-    title: "Base rule: KTYQ for light and mid-size jets, KIND for everything larger",
-    body: "Light and mid-size jets, from the Mustang to the Citation X, work from Indianapolis Executive (KTYQ). The Longitude, Gulfstreams, airliners and freighters work from Indianapolis International (KIND). The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm, but not the mountain fields. The Piper M600 turboprop flies only its own hop, between Westfield-Barnes and Hartford. Routes in vAMSYS only offer the aircraft that fit.",
-    link: { href: "#/handbook", label: "Read the handbook" },
-  },
-  {
-    date: "2026-11-10",
-    kind: "NOTAM",
-    title: "Crew Tools briefings are live",
-    body: "Every route now has a briefing on this site with live METAR and TAF, runway wind components, a phase-by-phase fuel estimate and a 3° approach card, refreshed with the schedule. For simulator use only.",
-    link: { href: "#/crew", label: "Open Crew Tools" },
-  },
-  {
-    date: "2026-11-10",
-    kind: "News",
-    title: "Crossroads Executive & Charter opens on vAMSYS",
-    body: "The airline is set up on vAMSYS with one hub (Indianapolis, KTYQ and KIND), four divisions and a six-rank career ladder from Cadet to Chief Pilot. Live flight tracking on this site switches on once the vAMSYS data connection is enabled.",
-    link: { href: "#/pilots", label: "How to join" },
-  },
-];
+/**
+ * News, newest first. Each item is added in the commit where what it says became true, dated that day,
+ * and a count in an item is frozen at that date. Empty until the new airline's first item.
+ */
+export const NEWS: NewsItem[] = [];

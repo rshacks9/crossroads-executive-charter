@@ -1,5 +1,6 @@
 // Server-render the site shell before any data has loaded: catches render-time crashes in the header,
 // menu and footer, and checks their link names and the search shortcut without a browser.
+import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +13,9 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-const { App, NavCount, leavesMenu } = await import("./App");
+const { App, DataNotice, ENTERED_NOTICE, FALLBACK_NOTICE, NavCount, PLANNED_NOTICE, ROUTES, leavesMenu } = await import("./App");
+const { PrivacyPage } = await import("./privacy");
+const committed = JSON.parse(readFileSync(new URL("../public/data/snapshot.json", import.meta.url), "utf-8"));
 
 const shell = () => renderToString(<App />);
 const textOf = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
@@ -47,6 +50,27 @@ describe("site shell", () => {
     const html = shell();
     for (const label of ["The airline", "Pilots", "Elsewhere"]) expect(html).toContain(`<h2 class="footer__head">${label}</h2>`);
     expect(html).not.toContain('<p class="footer__head">');
+  });
+
+  it("says the preview is the planned schedule until it reads back, and says so plainly when live data falls back", () => {
+    expect(committed.source).toBe("preview");
+    expect(committed.airline.schedule_status).toBe("planned");
+    const planned = textOf(renderToString(<DataNotice snapshot={committed} />));
+    expect(planned).toContain(`Now forming. ${PLANNED_NOTICE}`);
+    const entered = { ...committed, airline: { ...committed.airline, schedule_status: "entered" } };
+    expect(textOf(renderToString(<DataNotice snapshot={entered} />))).toContain(`Now forming. ${ENTERED_NOTICE}`);
+    const fallback = { ...committed, unavailable: ["vamsys"] };
+    const notice = textOf(renderToString(<DataNotice snapshot={fallback} />));
+    expect(notice).toBe(FALLBACK_NOTICE);
+    expect(notice).not.toContain("Now forming");
+  });
+
+  it("links the privacy page from the footer, not the menu, and renders it", () => {
+    expect(ROUTES.some((r) => r.path === "privacy")).toBe(true);
+    const html = shell();
+    expect(html).toContain('<a href="#/privacy">Privacy</a>');
+    expect(html).not.toContain('href="#/privacy" class=');
+    expect(textOf(renderToString(<PrivacyPage />))).toContain("The site is hosted on GitHub Pages.");
   });
 
   it("names the Live count with hidden text, not aria-label on a plain span", () => {

@@ -13,6 +13,10 @@ export interface GroupFlight {
   utc: string;
   /** YYYY-MM-DD, on the weekday; missing until the first date is decided. */
   first?: string;
+  /** HH:MM UTC, the end of the joining window. */
+  window_end_utc?: string;
+  /** True while the founder's weekly flight is flown by his automation, so the copy carries the label. */
+  automation?: boolean;
 }
 
 export interface Airline {
@@ -194,6 +198,50 @@ export interface Snapshot {
   events: AirlineEvent[];
   recent_flights: RecentFlight[];
   airports: Record<string, Airport>;
+  /** Schema 2: charter-board charters and their empty legs, open now or within the look-ahead; never in routes. */
+  charters?: Charter[];
+  /** Schema 2: whether live flight statistics and the leaderboard may be shown (owner filter, C7). */
+  gates?: { stats: boolean; leaderboard: boolean };
+  /** Schema 2: accepted PIREPs and hours of the last 30 days, all pilots; null while gates.stats is false. */
+  activity?: { flights_30d: number | null; hours_30d: number | null };
+  /** Schema 2: null while gates.leaderboard is false. */
+  leaderboard?: Leaderboard | null;
+}
+
+export interface Charter {
+  kind: "charter" | "empty_leg";
+  callsign: string | null;
+  flight_number: string | null;
+  from: string;
+  to: string;
+  types: string[];
+  start: string | null;
+  end: string | null;
+  departure_time: string | null;
+  distance_nm: number | null;
+  /** The public route remark, plain text: the fictional, generic client. */
+  remarks: string | null;
+  source: "route" | "event";
+}
+
+export interface LeaderRow {
+  /** A pilot ID of a pilot who asked to be listed (for example CRX0042, fictional). Never a name or username. */
+  pilot: string;
+  rank: string | null;
+  flights: number;
+  hours: number;
+}
+
+export interface Leaderboard {
+  window_days: number;
+  rows: LeaderRow[];
+  /** Pilots who did not ask to be listed, counted together; null for fewer than two. */
+  others: { pilots: number; flights: number; hours: number } | null;
+}
+
+/** "planned" until the published schedule has been compared with the vAMSYS route export. */
+export function schedulePlanned(snapshot: Pick<Snapshot, "airline">): boolean {
+  return snapshot.airline.schedule_status !== "entered";
 }
 
 export const SNAPSHOT_URL = "./data/snapshot.json";

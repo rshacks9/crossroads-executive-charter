@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Crew, CrewRunway, Route, Snapshot } from "./data";
-import { formatDuration, formatNumber, formatWeight, loadCrew, routeDivision } from "./data";
-import { FLEET_INFO, PEGASUS_URL, baseFor } from "./content";
+import { formatDuration, formatNumber, formatWeight, hasFeature, loadCrew, routeDivision } from "./data";
+import { FLEET_INFO, PEGASUS_URL, baseFor, pegasusDownload } from "./content";
 import { ExploreMap } from "./ExploreMap";
 import { divisionColor } from "./LiveMap";
 import type { Bar, FitStatus, FleetSuggestion, RouteSortKey, SearchEntry } from "./explore";
@@ -116,8 +116,9 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/** Where "Book on vAMSYS" goes: the pilot login once it is set, else the sign-up page, else Fly with us. */
 function bookUrl(snapshot: Snapshot): string {
-  return snapshot.airline.pilot_login_url ?? snapshot.airline.join_url ?? "https://vamsys.io/login/crossroads";
+  return snapshot.airline.pilot_login_url ?? snapshot.airline.join_url ?? "#/pilots";
 }
 
 function typeNames(snapshot: Snapshot): Record<string, string> {
@@ -793,11 +794,15 @@ export function PlanPage({ snapshot }: PageProps) {
 
 // ------------------------------------------------------------------ pilot resources
 
-const LINKS: { title: string; href: string; body: string }[] = [
-  { title: "vAMSYS pilot hub", href: "https://vamsys.io/login/crossroads", body: "The Crossroads sign-in page on vAMSYS, for pilots who have joined: book routes, download Pegasus and see your logbook and rank. New pilots start on the Fly with us page." },
-  { title: "SimBrief", href: "https://www.simbrief.com/", body: "Free flight planning. Link your Navigraph account, which is your SimBrief login, in vAMSYS to dispatch from a booking. Every route page here has a pre-filled SimBrief link." },
-  { title: "Pegasus ACARS", href: PEGASUS_URL, body: "vAMSYS's flight tracker. In Phoenix, open Resources → Pegasus ACARS to download it. The official guide covers simulator setup, signing in, tracking your booking and filing the PIREP." },
-];
+/** The tool links. The vAMSYS sign-in page is listed only once the airline's login link is set. */
+function resourceLinks(snapshot: Snapshot): { title: string; href: string; body: string }[] {
+  const login = snapshot.airline.pilot_login_url;
+  return [
+    ...(login ? [{ title: "vAMSYS pilot hub", href: login, body: "The Crossroads sign-in page on vAMSYS, for pilots who have joined: book routes, download Pegasus and see your logbook and rank. New pilots start on the Fly with us page." }] : []),
+    { title: "SimBrief", href: "https://www.simbrief.com/", body: "Free flight planning. Link your Navigraph account, which is your SimBrief login, in vAMSYS to dispatch from a booking. Every route page here has a pre-filled SimBrief link." },
+    { title: "Pegasus ACARS", href: PEGASUS_URL, body: `vAMSYS's flight tracker. ${pegasusDownload(hasFeature(snapshot, "acars_page"))} The official guide covers simulator setup, signing in, tracking your booking and filing the PIREP.` },
+  ];
+}
 
 const GENERIC_CHECKLIST = `CROSSROADS EXECUTIVE & CHARTER - GENERIC FLOW CARD
 Fictional virtual airline. For flight simulation only. Always use the checklist for your aircraft model.
@@ -825,10 +830,10 @@ DESCENT / APPROACH
 [ ] Stabilised by 1,000 ft in cloud / 500 ft visual, or GO AROUND
 
 AFTER LANDING
-[ ] Target touchdown 60-250 fpm
+[ ] Smooth touchdown: up to 250 fpm
 [ ] Taxi to a parking spot, park brake set
 [ ] Engines off, then let Pegasus file the PIREP
-[ ] Note diversions, go-arounds or firm landings in comments
+[ ] PIREP comment optional: note anything unusual
 `;
 
 /** The handbook in brief on Resources. The section heading counts this list. */
@@ -882,7 +887,7 @@ export function ResourcesPage({ snapshot }: PageProps) {
       <section className="page">
         <SectionHead eyebrow="Tools" title="What we fly with" />
         <ul className="resource-grid">
-          {LINKS.map((l) => (
+          {resourceLinks(snapshot).map((l) => (
             <li key={l.title} className="resource">
               <h3 className="h3"><a href={l.href} rel="noopener" target="_blank">{l.title}<span className="visually-hidden"> (opens in a new tab)</span> ↗</a></h3>
               <p>{l.body}</p>

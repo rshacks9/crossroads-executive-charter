@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import type { Rank, Snapshot } from "./data";
-import { firstWeekly, formatDuration, formatNumber, hashParam, routeInDivision, utcDayMonth, weeklyTime } from "./data";
-import { COST_INDEX, FLEET_INFO, FLIGHT_NUMBER_BLOCKS, FUEL_POLICY, KTYQ_JETS, LANDING_RATES, NEWS, PEGASUS_URL, SERVICES, SOP_RULES, TOURS, baseFor } from "./content";
+import { firstWeekly, formatDuration, formatNumber, hasFeature, hashParam, routeInDivision, schedulePlanned, undatedRoutes, utcDayMonth, weeklyTime } from "./data";
+import { COST_INDEX, FLEET_INFO, FLIGHT_NUMBER_BLOCKS, FUEL_POLICY, KTYQ_JETS, LANDING_RATES, NEWS, PEGASUS_URL, SERVICES, SOP_RULES, TOURS, VATSIM_REMARKS, baseFor, withGlex } from "./content";
+import type { Tour } from "./content";
 import { divisionBaseLabel, jumpTo, routeHref, typeHref } from "./explore";
 import { capital, countWords, numberWord } from "./html-facts";
 import { divisionColor } from "./LiveMap";
-import { DivisionDot, EventItem, HOW_TO_JOIN, JoinButton, Leg, NewsCard, PageHeader, SectionHead, registrationOpen, shortName } from "./pages";
+import { DivisionDot, EventItem, HOW_TO_JOIN, JoinButton, Leg, NewsCard, PageHeader, SectionHead, openedMonth, registrationOpen, shortName } from "./pages";
 import type { PageProps } from "./pages";
 
 /** Jump to the section named in the hash query (e.g. #/services?d=cargo) once the page renders. */
@@ -82,7 +83,7 @@ export function ServicesPage({ snapshot }: PageProps) {
                 <p className="eyebrow">{divisionBaseLabel(division, snapshot.fleet)}</p>
                 <h2 className="service__title">{service.headline}</h2>
                 <p className="service__pitch">{service.pitch}</p>
-                <ul className="ticks">{service.points.map((p) => <li key={p}>{p}</li>)}</ul>
+                <ul className="ticks">{service.points.map((p) => <li key={p}>{withGlex(p, hasFeature(snapshot, "glex"))}</li>)}</ul>
                 <dl className="specs specs--3 service__facts">
                   <div><dt>Aircraft types</dt><dd>{types.length}</dd></div>
                   <div><dt>Routes</dt><dd>{routes.length}</dd></div>
@@ -116,7 +117,7 @@ const RANK_ICON: Record<string, string> = {
 };
 
 const RANK_NOTES: Record<string, string> = {
-  Cadet: "Day one. Fly the Crossroads Circuit from KTYQ (CRX153 to Louisville first) in the CJ4 or any KTYQ jet, and get your first PIREPs accepted.",
+  Cadet: "Day one. Fly any route from KTYQ in the CJ4 or any KTYQ jet, and get your first PIREPs accepted.",
   "First Officer": "Comfortable with the KTYQ routine. Try the longer legs to Aspen, Scottsdale and Las Vegas.",
   Captain: "A steady logbook. Take the Hawker or Citation X to the Caribbean and the West Coast, or cross to KIND for an E-Jet charter.",
   "Senior Captain": "Experienced across divisions. The Gulfstreams, the 757 and the freighters suit you.",
@@ -133,8 +134,14 @@ function RankBadge({ rank, index }: { rank: Rank; index: number }) {
   );
 }
 
+/** The tours that exist on the new airline: listed in content.ts after their read-back, each behind its feature switch. */
+export function listedTours(snapshot: Pick<Snapshot, "airline">): Tour[] {
+  return TOURS.filter((t) => !t.requires || hasFeature(snapshot, t.requires));
+}
+
 export function CareersPage({ snapshot }: PageProps) {
   const ladder = snapshot.ranks.filter((r) => !r.honorary);
+  const tours = listedTours(snapshot);
   const honorary = snapshot.ranks.filter((r) => r.honorary);
   const top = ladder[ladder.length - 1];
   return (
@@ -173,7 +180,9 @@ export function CareersPage({ snapshot }: PageProps) {
           <div>
             <SectionHead eyebrow="How it counts" title="What moves you up" />
             <ul className="ticks">
-              <li>Phoenix checks every PIREP filed through <a href={PEGASUS_URL} rel="noopener">Pegasus</a> automatically, and staff review any PIREP that is flagged or carries a comment.</li>
+              <li><a href={PEGASUS_URL} rel="noopener">Pegasus</a>{hasFeature(snapshot, "auto_accept")
+                ? " files your PIREP when you shut down. A comment is optional. A PIREP that trips no review rule is accepted automatically; a flagged one waits for a quick check by a person."
+                : " files your PIREP when you shut down, and it appears in Phoenix with its status. A comment is optional."}</li>
               <li>Every division counts the same. A Mustang hop and a 777F crossing both add to your logbook.</li>
               <li>Only accepted PIREPs count toward the PIREP total a rank needs. A rejected PIREP keeps its hours but earns no points; an invalidated one earns neither.</li>
             </ul>
@@ -190,9 +199,11 @@ export function CareersPage({ snapshot }: PageProps) {
             </ol>
           </div>
         </div>
-        <SectionHead eyebrow="Tours" title={`${capital(numberWord(TOURS.length))} ${TOURS.length === 1 ? "tour" : "tours"} to fly`} intro="Register for a tour under Events in Phoenix, the vAMSYS pilot portal, then book and fly the legs in order. Finishing a tour earns its bonus points." />
+        {tours.length ? (
+          <>
+        <SectionHead eyebrow="Tours" title={`${capital(numberWord(tours.length))} ${tours.length === 1 ? "tour" : "tours"} to fly`} intro="Register for a tour under Events in Phoenix, the vAMSYS pilot portal, then book and fly the legs in order. Finishing a tour earns its bonus points." />
         <ul className="tour-list">
-          {TOURS.map((tour) => (
+          {tours.map((tour) => (
             <li key={tour.name} className="tour">
               <h3>{tour.name}</h3>
               <p className="muted">{tour.legs.length} legs · {tour.points} points · {tour.window}</p>
@@ -211,6 +222,8 @@ export function CareersPage({ snapshot }: PageProps) {
           ))}
         </ul>
         {snapshot.airline.pilot_login_url ? <p className="fineprint">Tours are under Events in Phoenix, the <a href={snapshot.airline.pilot_login_url} rel="noopener">vAMSYS pilot portal</a>. Tour dates and points are set in vAMSYS and may change there.</p> : null}
+          </>
+        ) : null}
         <div className="hero__actions">
           <JoinButton snapshot={snapshot} />
           {registrationOpen(snapshot) ? <a className="button button--quiet" href="#/pilots">{HOW_TO_JOIN}</a> : null}
@@ -266,8 +279,11 @@ export function HandbookPage({ snapshot }: PageProps) {
               <div><dt>ICAO prefix</dt><dd>CRX</dd></div>
               <div><dt>Flight number</dt><dd>CX + 3 digits</dd></div>
               <div><dt>Radio</dt><dd>“Crossroads one-zero-one”</dd></div>
-              {/* <wbr> lets the value break after the slash and adds nothing when a pilot copies it. */}
-              <div><dt>VATSIM remarks</dt><dd>CALLSIGN/<wbr />CROSSROADS</dd></div>
+              {/* Only once the new airline's VATSIM NOTAM carries the remark. <wbr> lets the value break after
+                  the slash and adds nothing when a pilot copies it. */}
+              {hasFeature(snapshot, "remark_notam") ? (
+                <div><dt>VATSIM remarks</dt><dd>{`${VATSIM_REMARKS.split("/")[0] ?? ""}/`}<wbr />{VATSIM_REMARKS.split("/").slice(1).join("/")}</dd></div>
+              ) : null}
             </dl>
             <p className="fineprint">CRX and “Crossroads” are used inside this virtual airline for simulation only.</p>
           </section>
@@ -329,7 +345,7 @@ export function HandbookPage({ snapshot }: PageProps) {
                 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Group</th><th scope="col" role="columnheader">Types</th><th scope="col" role="columnheader">Guidance</th></tr></thead>
                 <tbody role="rowgroup">
                   {COST_INDEX.map((c) => (
-                    <tr key={c.group} role="row"><td data-label="Group" role="cell"><strong>{c.group}</strong></td><td data-label="Types" role="cell">{c.types}</td><td data-label="Guidance" role="cell">{c.guidance}</td></tr>
+                    <tr key={c.group} role="row"><td data-label="Group" role="cell"><strong>{c.group}</strong></td><td data-label="Types" role="cell">{withGlex(c.types, hasFeature(snapshot, "glex"))}</td><td data-label="Guidance" role="cell">{c.guidance}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -364,7 +380,9 @@ export function HandbookPage({ snapshot }: PageProps) {
 // ------------------------------------------------------------------ about
 
 export function AboutPage({ snapshot }: PageProps) {
-  const countries = new Set(snapshot.routes.flatMap((r) => [r.from, r.to]).map((icao) => snapshot.airports[icao]?.country).filter(Boolean)).size;
+  const routes = undatedRoutes(snapshot.routes);
+  const countries = new Set(routes.flatMap((r) => [r.from, r.to]).map((icao) => snapshot.airports[icao]?.country).filter(Boolean)).size;
+  const opened = openedMonth(snapshot);
   return (
     <>
       <PageHeader eyebrow="About" title="Built at the Crossroads of America" lede="“The Crossroads of America” has been Indiana's state motto since 1937. Interstates, railroads and air routes meet in Indianapolis, so it was the natural home for an airline about getting people and cargo where they need to go." />
@@ -376,12 +394,14 @@ export function AboutPage({ snapshot }: PageProps) {
             <h2>Why Indianapolis</h2>
             <p>Indianapolis suits both halves of the operation. Indianapolis Executive (KTYQ), north of the city, is a business-aviation field that fits our light and mid-size jets. Indianapolis International (KIND), south-west of downtown, has the long runways and the air-cargo heritage for widebodies and freighters. Splitting the fleet between them is how a real operator would do it, and it makes every flight start somewhere sensible.</p>
             <h2>What we are, and aren't</h2>
-            <p>Crossroads Executive & Charter is a <strong>fictional virtual airline</strong> for flight simulation. It opened on vAMSYS in November 2026. We don't sell flights, we aren't an air carrier or charter operator, and we have no connection to any real company. The aircraft types are named only so pilots know which simulator model to fly.</p>
+            <p>Crossroads Executive & Charter is a <strong>fictional virtual airline</strong> for flight simulation. {opened ? `It opened on vAMSYS in ${opened}.` : "It is a new airline on vAMSYS."} We don't sell flights, we aren't an air carrier or charter operator, and we have no connection to any real company. The aircraft types are named only so pilots know which simulator model to fly.</p>
             <h2>How the site works</h2>
             {snapshot.source === "vamsys" ? (
               <p>This site reads a public, privacy-filtered snapshot of our vAMSYS data several times a day: schedule, fleet, ranks and (once connected) live flights and statistics. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
             ) : (
-              <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
+              schedulePlanned(snapshot)
+                ? <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are the plan for our new vAMSYS airline. Once they have been checked against vAMSYS they are a copy of what is published there, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
+                : <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
             )}
           </div>
           <aside className="about__facts">
@@ -389,10 +409,10 @@ export function AboutPage({ snapshot }: PageProps) {
               <p className="eyebrow">At a glance</p>
               <dl>
                 <div><dt>Hub</dt><dd>Indianapolis (KTYQ + KIND)</dd></div>
-                <div><dt>Opened</dt><dd>November 2026, on vAMSYS</dd></div>
+                {opened ? <div><dt>Opened</dt><dd>{opened}, on vAMSYS</dd></div> : null}
                 <div><dt>Divisions</dt><dd>{snapshot.airline.divisions.length}</dd></div>
                 <div><dt>Aircraft types</dt><dd>{snapshot.fleet.length}</dd></div>
-                <div><dt>Routes</dt><dd>{snapshot.routes.length}</dd></div>
+                <div><dt>Routes</dt><dd>{routes.length}</dd></div>
                 <div><dt>Countries and territories</dt><dd>{countries}</dd></div>
                 <div><dt>Callsign</dt><dd>CRX · “Crossroads”</dd></div>
               </dl>
@@ -466,7 +486,7 @@ export function NewsPage({ snapshot }: PageProps) {
             <ul className="event-list">{snapshot.events.map((e) => <EventItem key={e.name + e.start} event={e} />)}</ul>
           ) : (
             // The preview never carries events (build_preview.py writes none), so it says where they are meanwhile.
-            <p className="empty">{snapshot.source === "vamsys" ? "No vAMSYS events are scheduled right now." : "Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix."} Open tours are on the <a href="#/careers">Careers page</a>.</p>
+            <p className="empty">{snapshot.source === "vamsys" ? "No vAMSYS events are scheduled right now." : "Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix."}{listedTours(snapshot).length ? <> Open tours are on the <a href="#/careers">Careers page</a>.</> : null}</p>
           )}
         </div>
       </section>

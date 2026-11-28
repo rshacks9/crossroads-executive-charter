@@ -35,7 +35,8 @@ describe("counts come from the snapshot", () => {
   it("counts aircraft types, routes, bases and divisions", () => {
     expect(countsFromSnapshot(snapshot)).toEqual({
       types: snapshot.fleet.length,
-      routes: snapshot.routes.length,
+      // Routes with no end date: dated specials and charters never inflate the count.
+      routes: snapshot.routes.filter((r) => !r.end).length,
       bases: new Set(snapshot.hubs.flatMap((h) => h.airports)).size,
       divisions: snapshot.airline.divisions.length,
     });
@@ -78,11 +79,21 @@ describe("wording", () => {
     );
     expect(siteDescription(null)).toMatch(/divisions[.] Flies on vAMSYS[.]$/);
     expect(siteDescription(null, true)).toMatch(/divisions[.] Join on vAMSYS[.]$/);
-    // The build reads registration from the snapshot, as the join buttons do.
+    // The build reads registration and the schedule status from the snapshot, as the pages do.
     expect(snapshot.airline.join_url).toBeNull();
-    expect(htmlFacts(snapshot).site_description).toMatch(/Flies on vAMSYS[.]$/);
-    const open = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/crossroads" } };
+    expect(snapshot.airline.schedule_status).toBe("planned");
+    expect(htmlFacts(snapshot).site_description).toMatch(/[.] Planned schedule[.]$/);
+    expect(htmlFacts(snapshot).site_description).not.toMatch(/Flies on vAMSYS/);
+    expect(htmlFacts(snapshot).social_description).toMatch(/\d routes? planned, /);
+    const entered = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" as const } };
+    expect(htmlFacts(entered).site_description).toMatch(/Flies on vAMSYS[.]$/);
+    expect(htmlFacts(entered).social_description).not.toContain("planned");
+    const open = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/example" } };
     expect(htmlFacts(open).site_description).toMatch(/Join on vAMSYS[.]$/);
+    expect(siteDescription(counts, false, true)).toBe(
+      "A fictional flight-sim virtual airline from Indianapolis: 19 aircraft types, from the Citation Mustang to the A380 and 777F, and 310 routes. Planned schedule.",
+    );
+    expect(siteDescription(null, false, true)).toMatch(/divisions[.] Forming on vAMSYS[.]$/);
     expect(socialDescription(counts)).toBe(
       "Light jets to the A380 and 777F. Two Indianapolis bases, 310 routes, four divisions and one career path. A fictional virtual airline for flight simulation on vAMSYS.",
     );
@@ -103,8 +114,8 @@ describe("wording", () => {
 
   it("keeps the search description within 160 characters and the link preview within 200", () => {
     const counts = countsFromSnapshot(snapshot);
-    for (const text of [siteDescription(counts), siteDescription(null), siteDescription(counts, true), siteDescription(null, true)]) expect(text.length, text).toBeLessThanOrEqual(160);
-    for (const text of [socialDescription(counts), socialDescription(null)]) expect(text.length, text).toBeLessThanOrEqual(200);
+    for (const text of [siteDescription(counts), siteDescription(null), siteDescription(counts, true), siteDescription(null, true), siteDescription(counts, false, true), siteDescription(null, false, true)]) expect(text.length, text).toBeLessThanOrEqual(160);
+    for (const text of [socialDescription(counts), socialDescription(null), socialDescription(counts, true)]) expect(text.length, text).toBeLessThanOrEqual(200);
   });
 
   it("names the airline in the home title, with a default", () => {

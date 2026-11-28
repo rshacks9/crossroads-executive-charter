@@ -9,22 +9,26 @@ import {
   formatDuration,
   formatFeet,
   formatNumber,
+  hasFeature,
   hashParam,
   networkFacts,
   payloadTonnes,
   progressPercent,
   routeBase,
   routeInDivision,
+  schedulePlanned,
+  undatedRoutes,
 } from "./data";
 import { Ago } from "./clock";
-import { AUTOMATION_DETAIL, AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, FLEET_INFO, NEWS, PEGASUS_URL, RULES_URL, SERVICES, VATSIM_REMARKS, baseFor } from "./content";
+import { AUTOMATION_DETAIL, AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, FLEET_INFO, NEWS, PEGASUS_URL, SERVICES, TOURS, VATSIM_REMARKS, baseFor, pegasusDownload, rulesUrl } from "./content";
 import type { NewsItem } from "./content";
 import { LiveMap, divisionColor } from "./LiveMap";
 import { ExploreMap } from "./ExploreMap";
 import { ExplorerPanel, RouteTable } from "./explore-pages";
 import { airportHref, defaultSimTypes, divisionBaseLabel, firstFlight, jumpTo, listJoin, mapLegendKeys, networkStats, routeHref, routesForTypes, typeHref } from "./explore";
 import type { FirstFlight } from "./explore";
-import { capital, countWords, numberWord } from "./html-facts";
+import { capital, countWords } from "./html-facts";
+import { ACTIVITY_30, BOOKING_RULE, DISCLOSURE, FREE } from "./strings";
 
 // The automation wording lives in content.ts, where the live map reads it too.
 export { AUTOMATION_DETAIL, AUTOMATION_DISCLOSURE, AUTOMATION_LABEL };
@@ -103,9 +107,7 @@ export function liveMapRoutes(snapshot: Snapshot): Route[] {
 
 /**
  * Registration is open when join_url is set in site.config.json: the airline's vAMSYS sign-up page,
- * https://vamsys.io/register/crossroads. Leave it unset while that page takes no new pilots (on
- * 2026-11-12 it redirected to the vAMSYS sign-in page, and the sign-in page's Create Account link
- * goes to it).
+ * https://vamsys.io/register/<slug>. It stays unset until that page shows the sign-up form signed out.
  */
 export function registrationOpen(snapshot: Pick<Snapshot, "airline">): boolean {
   return Boolean(snapshot.airline.join_url);
@@ -133,12 +135,34 @@ export function JoinButton({ snapshot, quiet = false }: { snapshot: Snapshot; qu
   );
 }
 
-/** How the home page labels the setup flights: what they were, and that they are not pilot flights. */
-export const SETUP_NOTE =
-  "Flown by the founder's automation tools while the airline was being built. They are not pilot flights. The latest flights from the vAMSYS logbook replace this list once that data is connected.";
+/**
+ * The terms of joining, from the canonical strings: free to join and fly, and the 30-day activity line once
+ * the pages build has it. Never the bare "No activity requirement." on its own.
+ */
+export const JOIN_TERMS = ACTIVITY_30 ? `${FREE} ${ACTIVITY_30}` : FREE;
 
-/** The terms of joining, as the airline sets them, shown with the join copy on Home and Fly with us. */
-export const JOIN_TERMS = "Free to join; no activity requirement for the first 30 days.";
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The month the airline opened on vAMSYS ("December 2026"), from site.config.json va_opened, or null until it is read. */
+export function openedMonth(snapshot: Pick<Snapshot, "airline">): string | null {
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(snapshot.airline.va_opened ?? "");
+  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${month} ${match[1]}` : null;
+}
+
+/** "Crossroads opened on vAMSYS in <month> and is just getting started.", or the undated form until va_opened is set. */
+export function openedPhrase(snapshot: Pick<Snapshot, "airline">): string {
+  const month = openedMonth(snapshot);
+  return month ? `Crossroads opened on vAMSYS in ${month} and is just getting started.` : "Crossroads is a new airline on vAMSYS and is just getting started.";
+}
+
+/** The honest note for visitors: a new airline. No pilot counts, and nothing that implies other pilots. */
+export function newAirlineNote(snapshot: Pick<Snapshot, "airline">): string {
+  return `${openedPhrase(snapshot)} You could be one of the first.`;
+}
+
+/** "First pilots welcome." until the Founding Pilot rank exists and its criteria are signed (features.founding_pilot). */
+export const FIRST_PILOTS = "First pilots welcome.";
 
 /** The home page's closing line: a new airline, the join terms, and the KTYQ type that comes with MSFS 2024 when there is one. */
 export function foundingLine(snapshot: Pick<Snapshot, "airline" | "fleet">): string {
@@ -146,7 +170,7 @@ export function foundingLine(snapshot: Pick<Snapshot, "airline" | "fleet">): str
   const start = starters.length
     ? `Start as a Cadet at KTYQ in the ${listJoin(starters)}, which ${starters.length === 1 ? "comes" : "come"} with MSFS 2024.`
     : "Start as a Cadet at KTYQ.";
-  return `Crossroads opened on vAMSYS in November 2026 and is just getting started, so you could be one of the first. ${JOIN_TERMS} ${start}`;
+  return `${newAirlineNote(snapshot)} ${JOIN_TERMS} ${start}`;
 }
 
 /** The ranks a pilot earns in order, without the honorary ones. */
@@ -172,7 +196,7 @@ export function DivisionDot({ index }: { index: number }) {
 }
 
 export function shortName(name: string): string {
-  return name.replace(/^(Cessna|Airbus|Embraer|Boeing|Gulfstream|McDonnell Douglas|Beechcraft) /, "");
+  return name.replace(/^(Cessna|Airbus|Embraer|Boeing|Gulfstream|McDonnell Douglas|Beechcraft|Bombardier) /, "");
 }
 
 /** Key for a route map: only the division colours, and the dashed cargo line, that it draws for `routes`. */
@@ -283,20 +307,43 @@ function airframes(snapshot: Snapshot): number {
 
 // ------------------------------------------------------------------ home
 
+/** The home page's latest-flights box when vAMSYS has no accepted PIREP yet: never a placeholder flight. */
+export const NO_FLIGHTS_YET = "No flights logged yet on the new airline. The first ones will appear here.";
+
 /**
- * The three setup test flights, flown by the founder's automation tools while the airline was being
- * built. Labelled as such, never as pilot activity. Shown only until vAMSYS supplies recent flights;
- * site.config.json lists them under automation_flights, so they keep a label in that list too.
+ * The home hero's sentence. Route counts are counted from routes with no end date, phrased across
+ * countries and territories (never "from Indianapolis": many routes touch neither base), and called the
+ * planned schedule until it has been compared with vAMSYS.
  */
-export const SETUP_FLIGHTS = [
-  { callsign: "CRX115", from: "KTYQ", to: "KMDW", aircraft: "Premier IA" },
-  { callsign: "CRX116", from: "KMDW", to: "KTYQ", aircraft: "Citation Mustang" },
-  { callsign: "CRX121", from: "KTYQ", to: "KBDL", aircraft: "Citation X" },
-];
+export function heroPitch(snapshot: Snapshot): string {
+  const facts = networkFacts(snapshot);
+  const baseList = bases(snapshot);
+  const where = `${facts.routes} routes across ${facts.countries} countries and territories`;
+  const based = baseList.length ? `, based at ${countWords(baseList.length, "Indianapolis airport", "Indianapolis airports")}` : "";
+  const lead = "From the four-seat Citation Mustang to a 150-seat executive A380 and the 777F";
+  return schedulePlanned(snapshot)
+    ? `${lead}: the planned schedule has ${facts.aircraftTypes} aircraft types and ${where}${based}, on one career path.`
+    : `${lead}: ${facts.aircraftTypes} aircraft types, ${where}${based}, and one career path.`;
+}
+
+/**
+ * "Fly a short hop to Midway in the morning and a 777F to Leipzig at night", from the schedule: the
+ * shortest KTYQ-Midway route's block time when it has one, and the 777F clause only while a 777F route to
+ * Leipzig exists.
+ */
+export function rangeLine(snapshot: Pick<Snapshot, "routes">): string {
+  const midway = undatedRoutes(snapshot.routes)
+    .filter((r) => r.from === "KTYQ" && r.to === "KMDW" && r.duration_min != null)
+    .sort((a, b) => (a.duration_min ?? 0) - (b.duration_min ?? 0))[0];
+  const hop = midway?.duration_min != null ? `Fly a ${midway.duration_min}-minute hop to Midway in the morning` : "Fly a short hop to Midway in the morning";
+  const leipzig = snapshot.routes.some((r) => r.to === "EDDP" && r.types.includes("B77L"));
+  return leipzig ? `${hop} and a 777F to Leipzig at night.` : `${hop}.`;
+}
 
 export function HomePage({ snapshot }: PageProps) {
   const { airline, stats, live, recent_flights: recent, fleet } = snapshot;
   const facts = networkFacts(snapshot);
+  const total = facts.routes;
   const all = stats.all_time;
   const month = stats.last_30_days;
   // Memoised: a new array on every render would make the map redraw and refit (LiveMap's draw effect).
@@ -313,7 +360,7 @@ export function HomePage({ snapshot }: PageProps) {
             <h1>{airline.name}</h1>
             {airline.tagline ? <p className="hero__lede">{airline.tagline}</p> : null}
             <p className="hero__pitch">
-              {`From the four-seat Citation Mustang to a 150-seat executive A380 and the 777F: ${facts.aircraftTypes} aircraft types, ${facts.routes} routes${baseList.length ? `, most of them from ${countWords(baseList.length, "Indianapolis base", "Indianapolis bases")}` : ""}, and one career path.`}
+              {heroPitch(snapshot)}
             </p>
             <div className="hero__actions">
               <JoinButton snapshot={snapshot} />
@@ -377,7 +424,7 @@ export function HomePage({ snapshot }: PageProps) {
           </li>
           <li>
             <h3>Business jet to freighter</h3>
-            <p>{`${facts.aircraftTypes} types${divisionCount ? ` across ${countWords(divisionCount, "division", "divisions")}` : ""} on one schedule.`} Fly a 47-minute hop to Midway in the morning and a 777F to Leipzig at night.</p>
+            <p>{`${facts.aircraftTypes} types${divisionCount ? ` across ${countWords(divisionCount, "division", "divisions")}` : ""} on one schedule.`} {rangeLine(snapshot)}</p>
           </li>
           <li>
             <h3>A career you can see</h3>
@@ -392,15 +439,15 @@ export function HomePage({ snapshot }: PageProps) {
 
       {airline.divisions.length ? (
         <section className="page">
-          <SectionHead eyebrow={capital(countWords(divisionCount, "division", "divisions"))} title="Pick your flying" intro={`Every pilot can fly every division. Each route only offers the aircraft that suit it. Divisions share routes, so the counts add up to more than ${snapshot.routes.length}.`} action={{ href: "#/services", label: "Divisions and services" }} />
+          <SectionHead eyebrow={capital(countWords(divisionCount, "division", "divisions"))} title="Pick your flying" intro={`Every pilot can fly every division. Each route only offers the aircraft that suit it. Divisions share routes, so the counts add up to more than ${total}.`} action={{ href: "#/services", label: "Divisions and services" }} />
           <ul className="division-grid">
             {airline.divisions.map((division, i) => {
               const types = fleet.filter((f) => division.fleets.includes(f.code));
-              const routeCount = snapshot.routes.filter((r) => routeInDivision(r, division)).length;
+              const routeCount = undatedRoutes(snapshot.routes).filter((r) => routeInDivision(r, division)).length;
               const service = SERVICES.find((s) => s.division === division.name);
               return (
                 <li key={division.name} className="division" style={{ ["--accent" as string]: divisionColor(i) }}>
-                  <p className="division__base">{divisionBaseLabel(division, fleet)} · {routeCount} of {snapshot.routes.length} routes</p>
+                  <p className="division__base">{divisionBaseLabel(division, fleet)} · {routeCount} of {total} routes</p>
                   <h3>{division.name}</h3>
                   {division.summary ? <p className="division__summary">{division.summary}</p> : null}
                   <p className="division__types">{types.map((t) => <span key={t.code} className="chip">{shortName(t.name)}</span>)}</p>
@@ -439,7 +486,8 @@ export function HomePage({ snapshot }: PageProps) {
           <LiveUnavailable snapshot={snapshot} />
           <LiveMap flights={live} airports={snapshot.airports} bases={baseList} routes={liveMapRoutes(snapshot)} divisions={airline.divisions} height={420} label={live.length ? "Live flights" : "Route network"} />
           {!live.length ? <MapLegend snapshot={snapshot} routes={snapshot.routes} /> : null}
-          <HomeNumbers snapshot={snapshot} />
+          {/* Without flights yet, the schedule numbers stand in the latest-flights box instead. */}
+          {recent.length || snapshot.source === "vamsys" ? <HomeNumbers snapshot={snapshot} /> : null}
         </div>
         <div>
           {live.length ? (
@@ -450,9 +498,9 @@ export function HomePage({ snapshot }: PageProps) {
               </ul>
             </>
           ) : null}
-          {recent.length
+          {recent.length || snapshot.source === "vamsys"
             ? <SectionHead eyebrow="Just landed" title="Latest flights" />
-            : <SectionHead eyebrow="Airline setup" title="Setup test flights" />}
+            : <SectionHead eyebrow="Now forming" title="The schedule" />}
           {recent.length ? (
             <div className="table-wrap table-wrap--compact">
               {/* Stacked into cards on phones, as on the Live page: four columns and the automation label are wider than a phone. The explicit roles keep it a table for assistive technology. */}
@@ -471,32 +519,25 @@ export function HomePage({ snapshot }: PageProps) {
                 </tbody>
               </table>
             </div>
+          ) : snapshot.source === "vamsys" ? (
+            <p className="empty">{NO_FLIGHTS_YET}</p>
           ) : (
-            <>
-              <ul className="firsts">
-                {SETUP_FLIGHTS.map((f) => (
-                  <li key={f.callsign}>
-                    <strong className="callsign">{f.callsign}</strong>
-                    <Leg from={f.from} to={f.to} snapshot={snapshot} />
-                    <span className="muted">{f.aircraft}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="fineprint">{SETUP_NOTE}</p>
-            </>
+            <HomeNumbers snapshot={snapshot} />
           )}
         </div>
       </section>
 
-      <section className="page">
-        <SectionHead eyebrow="News & NOTAMs" title="From the ops desk" action={{ href: "#/news", label: "All news" }} />
-        <ul className="news-grid">{NEWS.slice(0, 3).map((item) => <NewsCard key={item.title} item={item} />)}</ul>
-      </section>
+      {NEWS.length ? (
+        <section className="page">
+          <SectionHead eyebrow="News & NOTAMs" title="From the ops desk" action={{ href: "#/news", label: "All news" }} />
+          <ul className="news-grid">{NEWS.slice(0, 3).map((item) => <NewsCard key={item.title} item={item} />)}</ul>
+        </section>
+      ) : null}
 
       <section className="cta-band">
         <div className="cta-band__inner">
           <div>
-            <h2>Founding pilots welcome.</h2>
+            <h2>{FIRST_PILOTS}</h2>
             <p>{foundingLine(snapshot)}</p>
           </div>
           <div className="hero__actions">
@@ -849,85 +890,115 @@ export function RoutesPage({ snapshot }: PageProps) {
   );
 }
 
-// ------------------------------------------------------------------ fly with us (walkthrough)
+// ------------------------------------------------------------------ fly with us (recruitment landing and join flow)
+
+/** The v2 type order (KTYQ types, then KIND types): the join page names the first and last type present. */
+const TYPE_ORDER = ["C510", "PRM1", "LJ35", "C25C", "E55P", "H25B", "C680", "C750", "P46T", "M600", "C700", "GLF6", "GA7C", "GLEX", "BCS3", "A346", "A388", "E175", "E190", "B752", "A306", "MD11", "B77L"];
+
+/** "Fly charters from Indianapolis, from the Citation Mustang to the 777F": the smallest and largest types the fleet has. */
+export function joinTitle(snapshot: Pick<Snapshot, "fleet">): string {
+  const present = TYPE_ORDER.flatMap((code) => snapshot.fleet.filter((f) => f.code === code));
+  const first = present[0];
+  const last = present[present.length - 1];
+  return first && last && first !== last ? `Fly charters from Indianapolis, from the ${shortName(first.name)} to the ${shortName(last.name)}` : "Fly charters from Indianapolis";
+}
 
 /**
- * The steps from sign-up to accepted PIREP, as the vAMSYS pilot docs give them (How to Register,
- * Pegasus ACARS, How to Book a Flight, SimBrief Integration; read 2026-11-12) and the Crossroads rules
- * on vAMSYS say. `join` marks the step that carries the registration status.
+ * The join page's lede. Counts come from the routes with no end date, phrased across countries and
+ * territories and "based at" the bases (many routes touch neither base). Until the schedule has been
+ * compared with what vAMSYS holds, it is the planned schedule, and nothing says "book".
  */
-const WALKTHROUGH: { title: string; tool: string; body: string; tips: string[]; link?: { href: string; label: string }; join?: boolean }[] = [
-  {
-    title: "Create your pilot account",
-    tool: "vAMSYS",
-    body: "Crossroads runs on vAMSYS, which holds our schedule, bookings and logbooks. New to vAMSYS? On the Crossroads sign-up page, create an account with your name, email address and a password, then confirm your email and finish the Crossroads registration. Already fly for another airline on vAMSYS? Sign in on the same page with that account instead of making a new one: vAMSYS allows one account per person.",
-    tips: [
-      "The form asks you to accept the Crossroads rules, which you can read first (link below)",
-      "vAMSYS gives you your pilot username, CRX and a number, so there's nothing to choose",
-      "From then on you sign in to Phoenix, the vAMSYS pilot portal",
-    ],
-    link: { href: RULES_URL, label: "Crossroads rules on vAMSYS" },
-    join: true,
-  },
-  {
-    title: "Install Pegasus",
-    tool: "Pegasus ACARS",
-    body: "Pegasus is vAMSYS's flight tracker. It runs next to your simulator, records the flight from the gate to the gate, and files your PIREP when you're done.",
-    tips: [
-      "In Phoenix, open Resources → Pegasus ACARS to download it",
-      "Sign in to Pegasus with your vAMSYS email address and password",
-      "On MSFS 2020 and 2024 Pegasus reads the simulator through FSUIPC, so install FSUIPC as well and keep it up to date",
-      "Pegasus lists Crossroads only once you hold a booking, so book first, then open it",
-      "For setup help, see the vAMSYS Pegasus ACARS guide linked below",
-    ],
-    link: { href: PEGASUS_URL, label: "Pegasus ACARS guide (vAMSYS docs)" },
-  },
-  {
-    title: "Book a route",
-    tool: "vAMSYS Phoenix",
-    body: "In Phoenix, book a route that departs from your current airport and lists your aircraft. Light and mid-size jets fly from KTYQ, everything larger from KIND. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm. The Piper M600 flies only its own hop, between Westfield-Barnes (KBAF) and Hartford (KBDL). To start somewhere else, use Jumpseat in Phoenix first. Never reposition the aircraft in the simulator.",
-    tips: [
-      "Book before you fly: without a booking, a flight can't be added to your logbook afterwards",
-      "A booking stays valid for 24 hours",
-      "Use the Network page here to plan by division, base or aircraft",
-      "If you hold two bookings, Pegasus always loads the older one, so fly them in the order you booked them",
-    ],
-  },
-  {
-    title: "Dispatch with SimBrief",
-    tool: "SimBrief",
-    body: "Generate your OFP from the booking. SimBrief gives you the route, fuel and weights. Load the plan into your aircraft's FMS and check it against the Crew Tools briefing for weather and runway winds.",
-    tips: [
-      "Once: link your Navigraph account, which is your SimBrief login, under My vAMSYS Account → Social, Online & 3rd Party",
-      "Fuel policy: 45 minutes final reserve, always",
-      "Use cost index guidance from the handbook",
-    ],
-  },
-  {
-    title: "Fly it",
-    tool: "MSFS + Pegasus",
-    body: "Start cold and dark at a parking spot at the departure airport, load the flight plan, and start Pegasus before engine start. Online on VATSIM or offline, it's up to you.",
-    tips: ["Stabilised by 1,000 ft in cloud and 500 ft visual, or go around", "No slew, time acceleration or in-flight refuelling"],
-  },
-  {
-    title: "File the PIREP",
-    tool: "Pegasus → vAMSYS",
-    body: "Pegasus files the PIREP when you shut down at the gate. Phoenix checks every PIREP automatically, and staff review any PIREP that is flagged or carries a comment, so add one for anything unusual. Your hours and accepted PIREPs count toward your rank.",
-    tips: [
-      "Target a 60–250 fpm touchdown",
-      "Diversions and go-arounds belong in the comments",
-      "If a PIREP shows Reply Needed, answer the staff comment in Phoenix first: until you do, you can't start another flight",
-    ],
-  },
-];
-
-/** The honest note for visitors: a new airline. No pilot counts, and nothing that implies other pilots. */
-export const NEW_AIRLINE =
-  "Crossroads opened on vAMSYS in November 2026 and is just getting started. Founding pilots welcome; you could be one of the first.";
+export function joinLede(snapshot: Snapshot): string {
+  const facts = networkFacts(snapshot);
+  const baseList = bases(snapshot);
+  const based = baseList.length ? `, based at ${countWords(baseList.length, "Indianapolis airport", "Indianapolis airports")}` : "";
+  const counts = `${facts.aircraftTypes} aircraft types and ${facts.routes} routes across ${facts.countries} countries and territories${based}.`;
+  return schedulePlanned(snapshot)
+    ? `${FREE} The planned schedule for our new vAMSYS airline: ${counts}`
+    : `${FREE} ${counts} Book on vAMSYS, track with Pegasus.`;
+}
 
 /** Shown until registration opens (registrationOpen). */
 export const REGISTRATION_CLOSED =
   `Crossroads is brand new, and its sign-up page on vAMSYS isn't taking new pilots yet. When it opens, the ${REGISTER_LABEL} buttons on this site will go straight to it.`;
+
+/** Step 4's body: neutral until auto-acceptance is proven on the new airline (features.auto_accept). */
+export function pirepBody(snapshot: Pick<Snapshot, "airline">): string {
+  return hasFeature(snapshot, "auto_accept")
+    ? "Pegasus files your PIREP when you shut down. A comment is optional. A PIREP that trips no review rule is accepted automatically; a flagged one waits for a quick check by a person."
+    : "Pegasus files your PIREP when you shut down, and it appears in Phoenix with its status. A comment is optional.";
+}
+
+interface JoinStep {
+  title: string;
+  tool: string;
+  body: string;
+  tips: string[];
+  link?: { href: string; label: string };
+  join?: boolean;
+}
+
+/**
+ * Four steps from sign-up to the first PIREP. Every clause that depends on something the new airline
+ * does not have yet (the rules link, auto-approval, the Phoenix ACARS page, a tour, auto-acceptance)
+ * appears only once it exists. `join` marks the step that carries the registration status.
+ */
+export function joinSteps(snapshot: Snapshot): JoinStep[] {
+  const rules = rulesUrl(snapshot.airline);
+  const starter = TOURS.find((t) => t.starter && (!t.requires || hasFeature(snapshot, t.requires)));
+  const firstFlightText = hasFeature(snapshot, "first_charter")
+    ? "Open Start Here under Documents, then register for the First Charter tour under Events and book CRX149."
+    : starter
+      ? `Book the first leg of the ${starter.name} tour, or any route from KTYQ. If Phoenix shows you somewhere else, use Jumpseat first.`
+      : "Book any route from KTYQ. If Phoenix shows you somewhere else, use Jumpseat first.";
+  return [
+    {
+      title: "Register",
+      tool: "vAMSYS",
+      body: `Create your pilot account on vAMSYS: your name, email and a password, then accept the Crossroads rules${rules ? " (read them first: link below)" : ""}.${hasFeature(snapshot, "auto_approval") ? " No staff approval needed." : ""} vAMSYS gives you a CRX pilot ID.`,
+      tips: [
+        "Already fly for another airline on vAMSYS? Sign in with that account instead of making a new one: vAMSYS allows one account per person",
+        "From then on you sign in to Phoenix, the vAMSYS pilot portal",
+      ],
+      ...(rules ? { link: { href: rules, label: "Crossroads rules on vAMSYS" } } : {}),
+      join: true,
+    },
+    {
+      title: "Install Pegasus ACARS",
+      tool: "Pegasus",
+      body: `${pegasusDownload(hasFeature(snapshot, "acars_page"))} On MSFS it needs FSUIPC and its WASM module. Start Pegasus before engine start and keep it running to the gate.`,
+      tips: [
+        "Pegasus lists Crossroads only once you hold a booking, so book first, then open it",
+        "For setup help, see the vAMSYS Pegasus ACARS guide linked below",
+      ],
+      link: { href: PEGASUS_URL, label: "Pegasus ACARS guide (vAMSYS docs)" },
+    },
+    {
+      title: "Pick your first flight",
+      tool: "Phoenix",
+      body: `${firstFlightText} ${BOOKING_RULE}`,
+      tips: [
+        "Book before you fly: without a booking, a flight can't be added to your logbook afterwards",
+        "To start somewhere else, use Jumpseat in Phoenix first. Never reposition the aircraft in the simulator",
+        "Use the Network page here to plan by division, base or aircraft",
+      ],
+    },
+    {
+      title: "Fly it and file it",
+      tool: "SimBrief and Pegasus",
+      body: pirepBody(snapshot),
+      tips: [
+        "Once: link your Navigraph account, which is your SimBrief login, under My vAMSYS Account → Social, Online & 3rd Party",
+        "Start cold and dark at a parking spot at the departure airport, and generate your OFP from the booking",
+        "Fuel policy: 45 minutes final reserve, always",
+        "Stabilised by 1,000 ft in cloud and 500 ft visual, or go around",
+        "No slew, time acceleration or in-flight refuelling",
+        "Your hours and accepted PIREPs count toward your rank",
+        "If a PIREP shows Reply Needed, answer the staff comment in Phoenix first: until you do, you can't start another flight",
+      ],
+    },
+  ];
+}
 
 /**
  * FAQ answer: the types in every edition of MSFS 2024 (defaultSimTypes, the Standard edition's) and
@@ -937,7 +1008,7 @@ export function addOnAnswer(snapshot: Snapshot, defaults: FleetType[]): string {
   const names = listJoin(defaults.map((f) => shortName(f.name)));
   const routes = routesForTypes(snapshot, defaults).length;
   const one = defaults.length === 1;
-  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024 and ${one ? "flies" : "between them fly"} ${routes} of our ${snapshot.routes.length} routes. For every other type, the fleet page names the model we use, and any model of the same type works.`;
+  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024 and ${one ? "flies" : "between them fly"} ${routes} of our ${networkFacts(snapshot).routes} routes. For every other type, the fleet page names the model we use, and any model of the same type works.`;
 }
 
 /** The suggested first flight (explore.ts firstFlight): the starter tour's first leg, from the schedule. */
@@ -946,8 +1017,8 @@ export function FirstFlightCard({ first, snapshot }: { first: FirstFlight; snaps
   const key = routeKey(route);
   const one = defaults.length === 1;
   return (
-    <div className="mini-card">
-      <h2 className="h3">Your first flight</h2>
+    <li className="mini-card">
+      <h3 className="h3">Your first flight</h3>
       <p><strong>{key}</strong> <Leg from={route.from} to={route.to} snapshot={snapshot} /> · {formatNumber(route.distance_nm)} nm · {formatDuration(route.duration_min)}</p>
       <ul className="ticks">
         {defaults.length ? <li>{`No add-on needed: the ${listJoin(defaults.map((f) => shortName(f.name)))} ${one ? "comes" : "come"} with MSFS 2024 and ${one ? "flies" : "fly"} this route.`}</li> : null}
@@ -955,34 +1026,79 @@ export function FirstFlightCard({ first, snapshot }: { first: FirstFlight; snaps
         <li>{`It departs from ${route.from}. If Phoenix shows you somewhere else, use Jumpseat first.`}</li>
       </ul>
       <a className="text-link" href={routeHref(route)}><span>Route details and SimBrief link<span className="visually-hidden">: {key}</span> <span aria-hidden="true">→</span></span></a>
-    </div>
+    </li>
+  );
+}
+
+/** "What you get on day one": each card only while what it describes exists; none at all when none does. */
+export function DayOneCards({ snapshot }: PageProps) {
+  const defaults = defaultSimTypes(snapshot);
+  const first = hasFeature(snapshot, "first_charter") ? null : firstFlight(snapshot);
+  const charters = snapshot.charters ?? [];
+  const longitude = snapshot.fleet.some((f) => f.code === "C700") && /Premium Deluxe/.test(snapshot.airline.sim_aircraft?.C700 ?? "");
+  const cards: ReactNode[] = [];
+  if (defaults.length) {
+    const one = defaults.length === 1;
+    cards.push(
+      <li key="own" className="mini-card">
+        <h3 className="h3">Fly what you own</h3>
+        <p>{`The ${listJoin(defaults.map((f) => shortName(f.name)))} ${one ? "comes" : "come"} with every edition of Microsoft Flight Simulator 2024, and ${one ? "it flies" : "between them they fly"} ${routesForTypes(snapshot, defaults).length} of our ${networkFacts(snapshot).routes} routes.`}{longitude ? " The Citation Longitude comes with the Premium Deluxe and Aviator editions." : ""}</p>
+      </li>,
+    );
+  }
+  if (first) cards.push(<FirstFlightCard key="first" first={first} snapshot={snapshot} />);
+  if (hasFeature(snapshot, "rank_transfer")) {
+    cards.push(
+      <li key="rank" className="mini-card">
+        <h3 className="h3">Bring your rank</h3>
+        <p>Flying at another vAMSYS airline? You can start as Captain if your vAMSYS record meets Captain's requirements.</p>
+      </li>,
+    );
+  }
+  if (charters.length) {
+    cards.push(
+      <li key="charters" className="mini-card">
+        <h3 className="h3">Open and upcoming charters</h3>
+        <p>{`${charters.length} ${charters.length === 1 ? "charter" : "charters"} open for booking now or within 72 hours.`} <a href="#/live">See them on the Live page</a>.</p>
+      </li>,
+    );
+  }
+  if (!cards.length) return null;
+  return (
+    <section className="page">
+      <SectionHead eyebrow="Day one" title="What you get on day one" />
+      <ul className="two-up day-one">{cards}</ul>
+    </section>
   );
 }
 
 export function PilotsPage({ snapshot }: PageProps) {
   const { airline } = snapshot;
-  const facts = networkFacts(snapshot);
   const open = registrationOpen(snapshot);
-  const first = firstFlight(snapshot);
   const defaults = defaultSimTypes(snapshot);
-  const faqs: { q: string; a: string }[] = [
+  const discord = airline.discord_url && hasFeature(snapshot, "discord") ? airline.discord_url : null;
+  const remark = hasFeature(snapshot, "remark_notam");
+  const steps = joinSteps(snapshot);
+  const faqs: { q: string; a: ReactNode }[] = [
     { q: "Do I need real-world flying experience?", a: "No. Bring your simulator and a willingness to fly by the book." },
     ...(defaults.length ? [{ q: "Do I need add-on aircraft?", a: addOnAnswer(snapshot, defaults) }] : []),
-    { q: "Which simulators and aircraft can I use?", a: "Flights are tracked with vAMSYS's Pegasus ACARS, which works with MSFS 2020 and 2024, X-Plane 10, 11 and 12, Prepar3D, FSX and FS2004 (the vAMSYS Pegasus guide keeps the current list). The fleet page lists the MSFS 2024 model we use for each type. Use any model of the same type you own." },
+    { q: "Which simulators can I use?", a: "Any simulator Pegasus ACARS supports (the vAMSYS Pegasus guide keeps the current list). Our aircraft recommendations are for MSFS 2024: the fleet page names the model we use for each type, and any model of the same type you own works." },
     { q: "Can I fly the big jets straight away?", a: "Yes. Every route is open to every pilot. Ranks recognise experience by hours and accepted PIREPs. They don't lock you out of aircraft." },
     { q: "Where does each flight start?", a: "Light and mid-size jets (Mustang, Premier IA, CJ4, Learjet 35A, Phenom 300E, Hawker 800XP, Citation Sovereign+, Citation X) work from Indianapolis Executive, KTYQ. Everything larger works from Indianapolis International, KIND. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm, but not the mountain fields. The Piper M600 flies only its own hop, between Westfield-Barnes and Hartford." },
-    { q: "Do I have to fly on VATSIM?", a: `Online or offline, your choice. If you fly online, use your CRX callsign, put ${VATSIM_REMARKS} in your flight plan remarks and follow the VATSIM Code of Conduct. Among other things it says “Pilots shall monitor their flights at all times” (B3(a)) and “Only unaltered speech is permitted to be transmitted” (A14(d)). No pausing while connected. If you must step away: “If it becomes necessary to leave a pilot connection unattended, the account holder should disconnect from the network. When operating under active air traffic control, a pilot may step away for a short period of time with express permission from air traffic control” (B3(b)).` },
-    { q: "Where do I get help once I'm flying?", a: "Questions about a booking, a PIREP or your rank: add a comment on your PIREP in Phoenix. A comment sends the PIREP to staff review, so a person reads it. Most other answers are in the pilot handbook here and under Documents in Phoenix." },
+    { q: "Can I fly offline?", a: "Yes. Every flight Pegasus tracks counts, online or offline." },
+    { q: "Do I have to fly on VATSIM?", a: `Online or offline, your choice. If you fly online, use your CRX callsign${remark ? `, put ${VATSIM_REMARKS} in your flight plan remarks` : ""} and follow the VATSIM Code of Conduct. Among other things it says “Pilots shall monitor their flights at all times” (B3(a)) and “Only unaltered speech is permitted to be transmitted” (A14(d)). No pausing while connected. If you must step away: “If it becomes necessary to leave a pilot connection unattended, the account holder should disconnect from the network. When operating under active air traffic control, a pilot may step away for a short period of time with express permission from air traffic control” (B3(b)).` },
+    { q: "Where do I get help once I'm flying?", a: `Questions about a booking, a PIREP or your rank: ${discord ? "ask in the Discord or " : ""}add a comment on your PIREP in Phoenix; staff read comments when they look at the queue. Most answers are in the pilot handbook here and under Documents in Phoenix.` },
+    { q: "Is my name shown on this site?", a: <>No. The site shows flights by callsign. The leaderboard shows your pilot ID (for example CRX0042) only if you ask us to list it, and nothing else about you; see the <a href="#/privacy">privacy page</a>.</> },
     { q: "Is this a real airline?", a: "No. Crossroads Executive & Charter is a fictional virtual airline for flight simulation. It doesn't sell flights and isn't connected to any real operator." },
   ];
 
   return (
     <>
-      <PageHeader eyebrow="Fly with us" title="How to join and fly" lede={`${capital(numberWord(WALKTHROUGH.length))} steps from vAMSYS sign-up to your first accepted PIREP. Fly our ${facts.routes}-route schedule from home and build your logbook from Cadet to Chief Pilot.`}>
+      <PageHeader eyebrow="Fly with us" title={joinTitle(snapshot)} lede={joinLede(snapshot)}>
         <div className="hero__actions">
           {open ? <JoinButton snapshot={snapshot} /> : null}
           {airline.pilot_login_url ? <a className="button button--ghost" href={airline.pilot_login_url} rel="noopener">Existing pilots: log in</a> : null}
-          {airline.discord_url ? <a className="button button--ghost" href={airline.discord_url} rel="noopener">{DISCORD_LABEL}</a> : null}
+          {discord ? <a className="button button--ghost" href={discord} rel="noopener">{DISCORD_LABEL}</a> : null}
         </div>
       </PageHeader>
 
@@ -992,16 +1108,19 @@ export function PilotsPage({ snapshot }: PageProps) {
             <strong>Registration isn't open yet.</strong> {REGISTRATION_CLOSED} Until then, <a href="#/routes">explore the network</a>, plan your first flight and read the <a href="#/handbook">pilot handbook</a>.
           </p>
         )}
-        <div className="two-up">
-          <div className="mini-card">
-            <h2 className="h3">A new airline</h2>
-            <p>{NEW_AIRLINE}</p>
-            <p><strong>{JOIN_TERMS}</strong></p>
-          </div>
-          {first ? <FirstFlightCard first={first} snapshot={snapshot} /> : null}
+        <div className="mini-card">
+          <h2 className="h3">A new airline</h2>
+          <p>{newAirlineNote(snapshot)}</p>
+          <p><strong>{JOIN_TERMS}</strong></p>
         </div>
+      </section>
+
+      <DayOneCards snapshot={snapshot} />
+
+      <section className="page">
+        <SectionHead eyebrow="How to join" title="From sign-up to your first PIREP" />
         <ol className="walkthrough">
-          {WALKTHROUGH.map((step, i) => (
+          {steps.map((step, i) => (
             <li key={step.title} className="walkthrough__step">
               <span className="walkthrough__num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
               <div>
@@ -1054,6 +1173,7 @@ export function PilotsPage({ snapshot }: PageProps) {
             </details>
           ))}
         </div>
+        <p className="fineprint">{DISCLOSURE}</p>
       </section>
     </>
   );

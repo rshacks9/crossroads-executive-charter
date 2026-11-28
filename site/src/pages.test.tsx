@@ -9,17 +9,23 @@ vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 
 const { AirportPage, DestinationsPage, ExplorerPanel, NotFoundPage, PlanPage, ResourcesPage, RoutePage, RouteRows, routeDescription, RunwayTable, SearchDialog, StatsPage, TypePage, runwayNote, sharedCrew } = await import("./explore-pages");
-const { AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, DISCORD_LABEL, DivisionDot, FleetPage, fleetGroupId, HOW_TO_JOIN, JOIN_TERMS, SETUP_FLIGHTS, Leg, LivePage, MapLegend, NEW_AIRLINE, NewsCard, PageHeader, REGISTER_LABEL, RoutesPage, HomePage, PilotsPage, SETUP_NOTE, bases, joinHref, liveMapRoutes, registrationOpen, shortName } = await import("./pages");
+const { AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, DISCORD_LABEL, DivisionDot, FIRST_PILOTS, FirstFlightCard, FleetPage, fleetGroupId, HOW_TO_JOIN, JOIN_TERMS, Leg, LivePage, MapLegend, NO_FLIGHTS_YET, NewsCard, PageHeader, REGISTER_LABEL, RoutesPage, HomePage, PilotsPage, bases, heroPitch, joinHref, joinLede, joinSteps, joinTitle, liveMapRoutes, newAirlineNote, openedPhrase, rangeLine, registrationOpen, shortName } = await import("./pages");
 const { AboutPage, HandbookPage, CareersPage, NewsPage, ServicesPage, groupFlightNote } = await import("./info");
 const { divisionColor, flightTitle, flightTooltip } = await import("./LiveMap");
 const { MORE_COUNTRIES, defaultSimTypes, destinationGroups, findRoute, firstFlight, networkStats, onwardLegs, routeHref, routeKey, routesForTypes, servedAirports, suggestFleet } = await import("./explore");
 const { firstWeekly, formatFeet, formatNumber, networkFacts, nextWeekly, payloadTonnes, routeBase, routeDivision, utcDayMonth, weatherBoard, weeklyTime } = await import("./data");
 const { AirportWeather, Approach, CREW_DESCRIPTION, CrewError, CrewPage, NoWeather, WeatherBoard, crewTitle } = await import("./crew");
 const { DataError, Footer } = await import("./App");
-const { FLEET_INFO, KTYQ_JETS, KTYQ_TYPES, NEWS, RULES_URL, SERVICES, SOP_RULES, TOURS, VATSIM_REMARKS, baseFor } = await import("./content");
+const { FLEET_INFO, KTYQ_JETS, KTYQ_TYPES, NEWS, SERVICES, SOP_RULES, TOURS, VATSIM_REMARKS, baseFor, pegasusDownload, rulesUrl, withGlex } = await import("./content");
+const { BOOKING_RULE, DISCLOSURE, FREE } = await import("./strings");
+const { PRIVACY_PARAGRAPHS, PrivacyPage } = await import("./privacy");
 const { capital, numberWord } = await import("./html-facts");
 
 const snapshot: Snapshot = JSON.parse(readFileSync(new URL("../public/data/snapshot.json", import.meta.url), "utf-8"));
+/** The committed snapshot with feature switches turned on, as a later read-back would. */
+const withFeatures = (s: Snapshot, on: Partial<Record<string, boolean>>): Snapshot => ({ ...s, airline: { ...s.airline, features: { ...s.airline.features, ...on } } });
+/** A login link for the tests only: the new airline's link has not been read back, so the config keeps it null. */
+const LOGIN_FIXTURE = "https://vamsys.io/login/example";
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 describe("pages render from the snapshot", () => {
@@ -91,56 +97,60 @@ describe("pages render from the snapshot", () => {
     expect(renderToString(<ResourcesPage snapshot={snapshot} />)).not.toContain('href="https://vamsys.io/"');
   });
 
-  it("sends pilots to Phoenix Resources for the Pegasus download and to the vAMSYS guide for setup help", () => {
-    // Crossroads' Phoenix sidebar lists Resources → Pegasus ACARS, and that page offers the download
-    // (17 Nov 2026). The vAMSYS guide stays linked for setup help, but nothing may call it the download place.
-    const download = "In Phoenix, open Resources → Pegasus ACARS to download it";
+  it("sends pilots to the vAMSYS guide for the Pegasus download until the airline's Phoenix ACARS page exists", () => {
+    // Phoenix lists Resources → Pegasus ACARS only once the new airline's ACARS page is restored (features.acars_page).
+    expect(snapshot.airline.features?.acars_page).toBe(false);
+    const download = pegasusDownload(false);
+    expect(download).toBe("Download Pegasus ACARS from the vAMSYS Pegasus guide and sign in with your vAMSYS email and password.");
+    const phoenix = "In Phoenix, open Resources → Pegasus ACARS to download it";
     const stale = /guide[^.]*says where to (download|get)|guide covers downloading/i;
     const pages = [HomePage, FleetPage, RoutesPage, DestinationsPage, ServicesPage, PlanPage, LivePage, CareersPage, HandbookPage, ResourcesPage, StatsPage, CrewPage, NewsPage, AboutPage, PilotsPage, NotFoundPage].map((Page) => text(renderToString(<Page snapshot={snapshot} />)));
-    for (const page of pages) expect(page).not.toMatch(stale);
+    for (const page of pages) {
+      expect(page).not.toMatch(stale);
+      expect(page).not.toContain(phoenix);
+    }
     // The source too, so copy that only some snapshots render can't bring the old wording back.
     const dir = new URL("./", import.meta.url);
     const sources = readdirSync(dir).filter((f) => /[.]tsx?$/.test(f) && !/[.]test[.]/.test(f));
     expect(sources).toContain("pages.tsx");
     expect(sources).toContain("explore-pages.tsx");
     for (const f of sources) expect(readFileSync(new URL(f, dir), "utf-8"), f).not.toMatch(stale);
-    // The Pilots page: the Install Pegasus step opens with the Phoenix path, then the sign-in, FSUIPC and booking tips.
+    // The join page: the Install Pegasus ACARS step names the download, then FSUIPC, the booking tip and the guide link.
     const pilots = text(renderToString(<PilotsPage snapshot={snapshot} />));
-    const start = pilots.indexOf("Install Pegasus");
+    const start = pilots.indexOf("Install Pegasus ACARS");
     expect(start).toBeGreaterThan(-1);
-    const step = pilots.slice(start, pilots.indexOf("Book a route", start));
+    const step = pilots.slice(start, pilots.indexOf("Pick your first flight", start));
     expect(step).toContain(download);
-    expect(step).toContain("Sign in to Pegasus with your vAMSYS email address and password");
-    expect(step.indexOf(download)).toBeLessThan(step.indexOf("Sign in to Pegasus"));
-    expect(step).toContain("Pegasus reads the simulator through FSUIPC");
+    expect(step).toContain("On MSFS it needs FSUIPC and its WASM module.");
     expect(step).toContain("Pegasus lists Crossroads only once you hold a booking");
-    // "linked below": the guide link closes the same step, after its tips.
     const help = "For setup help, see the vAMSYS Pegasus ACARS guide linked below";
     expect(step).toContain(help);
     expect(step.indexOf("Pegasus ACARS guide (vAMSYS docs)")).toBeGreaterThan(step.indexOf(help));
-    // The Resources page: the Pegasus ACARS card names the Phoenix path and still links the guide.
+    // The Resources page: the Pegasus ACARS card says the same and still links the guide.
     const resourcesHtml = renderToString(<ResourcesPage snapshot={snapshot} />);
     expect(resourcesHtml).toContain('href="https://vamsys.co.uk/docs/pegasus/pegasus-acars" rel="noopener" target="_blank">Pegasus ACARS<');
-    const resources = text(resourcesHtml);
-    expect(resources).toContain(`vAMSYS's flight tracker. ${download}. The official guide covers simulator setup, signing in, tracking your booking and filing the PIREP.`);
-    expect(resources).toContain("book routes, download Pegasus and see your logbook and rank.");
+    expect(text(resourcesHtml)).toContain(`vAMSYS's flight tracker. ${download} The official guide covers simulator setup, signing in, tracking your booking and filing the PIREP.`);
+    // Once the ACARS page reads back, both name the Phoenix path.
+    const restored = withFeatures(snapshot, { acars_page: true });
+    expect(text(renderToString(<PilotsPage snapshot={restored} />))).toContain(phoenix);
+    expect(text(renderToString(<ResourcesPage snapshot={restored} />))).toContain(phoenix);
   });
 
-  it("lets the VATSIM remarks value break after the slash without changing its text", () => {
-    const html = renderToString(<HandbookPage snapshot={snapshot} />);
-    expect(html).toMatch(/CALLSIGN[/]<wbr ?[/]?>CROSSROADS/);
-    expect(html.replace(/<wbr ?[/]?>/g, "")).toContain("CALLSIGN/CROSSROADS");
-  });
-
-  it("gives one VATSIM remarks string, CALLSIGN/CROSSROADS, wherever it tells pilots what to file", () => {
+  it("names the VATSIM remark only once the new airline's NOTAM carries it, breaking it after the slash", () => {
     expect(VATSIM_REMARKS).toBe("CALLSIGN/CROSSROADS");
-    const pages = [HandbookPage, PilotsPage, ResourcesPage, CareersPage, NewsPage].map((Page) => text(renderToString(<Page snapshot={snapshot} />).replace(/<wbr ?[/]?>/g, "")));
-    for (const page of pages) {
+    const render = (s: Snapshot) => [HandbookPage, PilotsPage, ResourcesPage, CareersPage, NewsPage].map((Page) => renderToString(<Page snapshot={s} />));
+    // features.remark_notam false: the remark appears nowhere, and pilots are told the callsign and the Code of Conduct.
+    expect(snapshot.airline.features?.remark_notam).toBe(false);
+    for (const html of render(snapshot)) expect(html.replace(/<wbr ?[/]?>/g, "")).not.toMatch(/[A-Z]+[/]CROSSROADS|RMK[/]|CROSSROADS VIRTUAL/);
+    expect(text(renderToString(<PilotsPage snapshot={snapshot} />))).toContain("If you fly online, use your CRX callsign and follow the VATSIM Code of Conduct.");
+    // On: one remark string wherever it is shown; the handbook value may break after the slash.
+    const on = withFeatures(snapshot, { remark_notam: true });
+    const pages = render(on);
+    expect(pages[0]).toMatch(/CALLSIGN[/]<wbr ?[/]?>CROSSROADS/);
+    for (const page of pages.map((html) => text(html.replace(/<wbr ?[/]?>/g, "")))) {
       for (const remark of page.match(/[A-Z]+[/]CROSSROADS[A-Z]*/g) ?? []) expect(remark).toBe(VATSIM_REMARKS);
-      expect(page).not.toMatch(/RMK[/]|CROSSROADS VIRTUAL/);
     }
-    expect(pages[0]).toContain(`put ${VATSIM_REMARKS} in your flight plan remarks`);
-    expect(pages[1]).toContain(`put ${VATSIM_REMARKS} in your flight plan remarks`);
+    expect(text(pages[1]!)).toContain(`put ${VATSIM_REMARKS} in your flight plan remarks`);
   });
 
   it("keys map legends to the lines drawn and explains shared division counts", () => {
@@ -359,28 +369,46 @@ describe("pages render from the snapshot", () => {
   });
 
   it("while join_url is unset, join buttons say How to join and lead to Fly with us, which says registration isn't open", () => {
+    const config = JSON.parse(readFileSync(new URL("../../site.config.json", import.meta.url), "utf-8"));
+    expect(snapshot.airline.join_url).toBe(config.join_url);
     expect(snapshot.airline.join_url).toBeNull();
-    const login = "https://vamsys.io/login/crossroads";
-    expect(snapshot.airline.pilot_login_url).toBe(login);
+    // The new airline's login link (and so its rules link) is unset until it reads back.
+    expect(snapshot.airline.pilot_login_url).toBe(config.pilot_login_url);
+    expect(snapshot.airline.pilot_login_url).toBeNull();
+    expect(rulesUrl(snapshot.airline)).toBeNull();
     expect(registrationOpen(snapshot)).toBe(false);
     expect(joinHref(snapshot)).toEqual({ href: "#/pilots", external: false });
     for (const html of [renderToString(<HomePage snapshot={snapshot} />), renderToString(<CareersPage snapshot={snapshot} />)]) {
       expect(html).toContain(`<a class="button" href="#/pilots">${HOW_TO_JOIN}</a>`);
-      // The sign-in page is no way in for new pilots: its Create Account link bounces while sign-up is closed.
-      expect(html).not.toContain(`href="${login}" rel="noopener">${REGISTER_LABEL}`);
       expect(html).not.toContain(`>${REGISTER_LABEL}</a>`);
+      expect(html).not.toContain("vamsys.io/register");
     }
-    expect(renderToString(<HomePage snapshot={snapshot} />)).not.toContain(`href="${login}"`);
     const pilots = renderToString(<PilotsPage snapshot={snapshot} />);
     expect(text(pilots)).toContain("Registration isn't open yet. Crossroads is brand new, and its sign-up page on vAMSYS isn't taking new pilots yet.");
     expect(text(pilots)).toContain("Not open yet: see the note at the top of this page.");
-    expect(pilots).toContain(`href="${login}" rel="noopener">Existing pilots: log in</a>`);
+    expect(pilots).not.toContain("Existing pilots: log in");
+    expect(pilots).not.toContain("vamsys.io/register");
     expect(pilots).not.toContain(`>${REGISTER_LABEL}</a>`);
     expect(renderToString(<ResourcesPage snapshot={snapshot} />)).not.toContain('class="button button--ghost"');
+    // With a login link (once it reads back): the log-in button, the rules link and the pilot hub card.
+    const login: Snapshot = { ...snapshot, airline: { ...snapshot.airline, pilot_login_url: LOGIN_FIXTURE } };
+    expect(rulesUrl(login.airline)).toBe("https://vamsys.io/example/rules");
+    const withLogin = renderToString(<PilotsPage snapshot={login} />);
+    expect(withLogin).toContain(`href="${LOGIN_FIXTURE}" rel="noopener">Existing pilots: log in</a>`);
+    expect(withLogin).toContain('href="https://vamsys.io/example/rules"');
+    expect(text(renderToString(<ResourcesPage snapshot={login} />))).toContain("book routes, download Pegasus and see your logbook and rank.");
+  });
+
+  it("names no vAMSYS slug in the site code: the login link comes from site.config.json only", () => {
+    const dir = new URL("./", import.meta.url);
+    for (const f of readdirSync(dir).filter((name) => /[.]tsx?$/.test(name) && !/[.]test[.]/.test(name))) {
+      expect(readFileSync(new URL(f, dir), "utf-8"), f).not.toMatch(/vamsys[.]io[/](login|register)[/][a-z]/);
+      expect(readFileSync(new URL(f, dir), "utf-8"), f).not.toMatch(/vamsys[.]io[/]crossroads/);
+    }
   });
 
   it("once join_url is set, every join button goes straight to the vAMSYS sign-up page", () => {
-    const signup = "https://vamsys.io/register/crossroads";
+    const signup = "https://vamsys.io/register/example";
     const open: Snapshot = { ...snapshot, airline: { ...snapshot.airline, join_url: signup } };
     expect(registrationOpen(open)).toBe(true);
     expect(joinHref(open)).toEqual({ href: signup, external: true });
@@ -393,7 +421,7 @@ describe("pages render from the snapshot", () => {
   });
 
   it("uses one label per action: no retired join or booking labels on any page, open or closed", () => {
-    const open: Snapshot = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/crossroads" } };
+    const open: Snapshot = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/example" } };
     for (const s of [snapshot, open]) {
       for (const html of [HomePage, PilotsPage, CareersPage, ResourcesPage].map((Page) => renderToString(<Page snapshot={s} />))) {
         expect(html).not.toMatch(/>(Applications open soon|Apply to fly with us|Apply on vAMSYS|Join Crossroads|Start as a Cadet|How it works|How a flight works|Book this flight in Phoenix)</);
@@ -573,29 +601,30 @@ describe("pages render from the snapshot", () => {
 });
 
 describe("texts follow the data", () => {
-  it("counts the KTYQ types and the tours instead of typing them; the empty Events box points to the tours too", () => {
+  it("counts the KTYQ types; lists a tour only once it exists on the new airline, and points to tours only then", () => {
     expect(snapshot.fleet.filter((f) => baseFor(f.code) === "KTYQ")).toHaveLength(KTYQ_TYPES.length);
     expect(text(renderToString(<ServicesPage snapshot={snapshot} />))).toContain(`${capital(numberWord(KTYQ_JETS.length))} light and mid-size jets at KTYQ, from the Mustang to the Citation`);
     const careers = renderToString(<CareersPage snapshot={snapshot} />);
-    expect(careers).toContain(`<h2>${capital(numberWord(TOURS.length))} ${TOURS.length === 1 ? "tour" : "tours"} to fly</h2>`);
-    // One name for where the tours are (Events in Phoenix), and no badges: the vAMSYS Badges module is off.
-    expect(text(careers)).toContain("Register for a tour under Events in Phoenix");
-    expect(text(careers)).not.toMatch(/badge|Activities/i);
+    // No tour has read back on the new airline yet: no tour section, no count and no "coming soon".
+    expect(TOURS).toEqual([]);
+    expect(careers).not.toMatch(/tours? to fly|class="tour"/);
+    expect(text(careers)).not.toMatch(/badge|Activities|coming soon/i);
     for (const item of NEWS) expect(`${item.title} ${item.body}`).not.toMatch(/badge|under Activities/i);
-    expect(careers.match(/<li class="tour">/g)).toHaveLength(TOURS.length);
     const news = text(renderToString(<NewsPage snapshot={{ ...snapshot, events: [] }} />));
-    expect(news).toContain("Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix. Open tours are on the Careers page");
+    expect(news).toContain("Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix.");
+    expect(news).not.toContain("Open tours");
     expect(news).not.toContain("scheduled yet");
     const live = text(renderToString(<NewsPage snapshot={{ ...snapshot, source: "vamsys", events: [] }} />));
-    expect(live).toContain("No vAMSYS events are scheduled right now. Open tours are on the Careers page");
-    expect(renderToString(<NewsPage snapshot={{ ...snapshot, events: [] }} />)).toContain('Open tours are on the <a href="#/careers">Careers page</a>.</p>');
+    expect(live).toContain("No vAMSYS events are scheduled right now.");
   });
 
-  it("says how Phoenix counts PIREPs as the airline's Scores page does: automatic checks, and a rejected PIREP keeps its hours", () => {
+  it("promises no automatic acceptance or comment review until they read back, and a rejected PIREP keeps its hours", () => {
     const careers = text(renderToString(<CareersPage snapshot={snapshot} />));
-    expect(careers).toContain("Phoenix checks every PIREP filed through Pegasus automatically, and staff review any PIREP that is flagged or carries a comment.");
+    expect(careers).toContain("Pegasus files your PIREP when you shut down, and it appears in Phoenix with its status. A comment is optional.");
     expect(careers).toContain("A rejected PIREP keeps its hours but earns no points");
-    expect(careers).not.toMatch(/Staff review every PIREP|accepted flights only/);
+    expect(careers).not.toMatch(/Staff review every PIREP|accepted flights only|carries a comment|accepted automatically/);
+    const proven = text(renderToString(<CareersPage snapshot={withFeatures(snapshot, { auto_accept: true })} />));
+    expect(proven).toContain("A PIREP that trips no review rule is accepted automatically; a flagged one waits for a quick check by a person.");
   });
 
   it("counts the bases, ranks and divisions it names from the data, and words them as the copy did", () => {
@@ -635,17 +664,18 @@ describe("texts follow the data", () => {
     const none = [homeHtml0!, ...rest].map(text).join(" ");
     expect(none).not.toMatch(/\bzero\b/i);
     expect(homeHtml0).not.toContain("hero__panel");
-    expect(none).toContain(`${snapshot.routes.length} routes, and one career path.`);
+    const facts = networkFacts(snapshot);
+    expect(none).toContain(`${facts.routes} routes across ${facts.countries} countries and territories, on one career path.`);
     expect(none).toContain("Real airports, real logic");
     expect(none).toMatch(/\d+ destinations[.] Every airport Crossroads flies to/);
     expect(none).not.toMatch(/Indianapolis, \w+ airports?\b/);
   });
 
-  it("counts the walkthrough steps and the SOP rules it lists", () => {
+  it("renders the join flow's steps and counts the SOP rules it lists", () => {
     const pilots = renderToString(<PilotsPage snapshot={snapshot} />);
     const steps = pilots.match(/<li class="walkthrough__step">/g)?.length ?? 0;
-    expect(steps).toBeGreaterThan(1);
-    expect(text(pilots)).toContain(`${capital(numberWord(steps))} steps from vAMSYS sign-up to your first accepted PIREP.`);
+    expect(steps).toBe(joinSteps(snapshot).length);
+    expect(joinSteps(snapshot).map((step) => step.title)).toEqual(["Register", "Install Pegasus ACARS", "Pick your first flight", "Fly it and file it"]);
     const resources = renderToString(<ResourcesPage snapshot={snapshot} />);
     const start = resources.indexOf('<ol class="sop-brief">');
     const rules = resources.slice(start, resources.indexOf("</ol>", start)).match(/<li>/g)?.length ?? 0;
@@ -662,7 +692,12 @@ describe("texts follow the data", () => {
       expect(list.find((a) => a.icao === icao)?.routes).toBe(routes);
       expect(home).toContain(`${snapshot.fleet.filter((f) => baseFor(f.code) === icao).length} types based here · ${routes} routes`);
     }
-    expect(home).toContain(`${snapshot.routes.length} routes, most of them from ${numberWord(baseList.length)} Indianapolis bases, and one career path.`);
+    // Never "routes from Indianapolis": many routes touch neither base. The count is the planned schedule's.
+    const pitch = heroPitch(snapshot);
+    expect(home).toContain(pitch);
+    expect(pitch).toContain(`the planned schedule has ${snapshot.fleet.length} aircraft types and ${networkFacts(snapshot).routes} routes across ${networkFacts(snapshot).countries} countries and territories, based at ${numberWord(baseList.length)} Indianapolis airports`);
+    expect(pitch).not.toMatch(/routes?[^.]{0,40}from (Indianapolis|KIND|KTYQ|two Indianapolis)|most of them/);
+    expect(heroPitch({ ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } })).not.toContain("planned");
     const destinations = networkFacts(snapshot).destinations;
     expect(destinations).toBe(list.length - baseList.length);
     const page = text(renderToString(<DestinationsPage snapshot={snapshot} />));
@@ -700,13 +735,16 @@ describe("texts follow the data", () => {
     }
   });
 
-  it("leads the news with the current network size, so Home never shows an older count under the hero", () => {
+  it("carries no news from the first airline; a network item, once there is one, names the current count", () => {
+    expect(NEWS.filter((n) => /2026-11-1[0-5]/.test(n.date))).toEqual([]);
     const network = NEWS.find((n) => n.kind === "Network");
-    if (!network) throw new Error("no Network news item");
-    expect(network.title).toContain(String(snapshot.routes.length));
+    if (network) expect(network.title).toContain(String(networkFacts(snapshot).routes));
+    for (const item of NEWS) expect(`${item.title} ${item.body}`).not.toMatch(/[0-9] routes?[^.]{0,40}from (Indianapolis|KIND|KTYQ|two Indianapolis)/);
     const home = text(renderToString(<HomePage snapshot={snapshot} />));
-    expect(home).toContain("Network now 316 routes");
-    expect(home).not.toContain("Network now 310 routes");
+    expect(home).not.toMatch(/Network now [0-9]+ routes|From the ops desk/);
+    // The Midway hop is the schedule's own block time; the 777F clause only while a 777F flies to Leipzig.
+    expect(home).toContain(rangeLine(snapshot));
+    expect(rangeLine({ routes: [] })).toBe("Fly a short hop to Midway in the morning.");
   });
 
   it("says 'fictional' in the first screen", () => {
@@ -782,14 +820,10 @@ describe("flights flown by automation", () => {
     for (const s of [snapshot, busy]) expect(text(renderToString(<LivePage snapshot={s} />))).toContain(AUTOMATION_DISCLOSURE);
   });
 
-  it("lists the three setup test flights in automation_flights by booking, so live data labels them too", () => {
+  it("lists no flight of the first airline in automation_flights; every entry names a vAMSYS record", () => {
     const config = JSON.parse(readFileSync(new URL("../../site.config.json", import.meta.url), "utf-8"));
     const listed: { booking_id?: unknown; pirep_id?: unknown; note?: string }[] = config.automation_flights;
-    expect(SETUP_FLIGHTS.map((f) => f.callsign)).toEqual(["CRX115", "CRX116", "CRX121"]);
-    // Each by the booking it was flown from: a callsign is shared by every pilot on the route, so the sync never matches one.
-    for (const flight of SETUP_FLIGHTS) {
-      expect(listed.filter((e) => typeof e.booking_id === "number" && (e.note ?? "").startsWith(`${flight.callsign} `)), flight.callsign).toHaveLength(1);
-    }
+    expect(listed.filter((e) => /^CRX1(15|16|21) /.test(e.note ?? ""))).toEqual([]);
     const whole = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0;
     for (const entry of listed) expect(whole(entry.booking_id) || whole(entry.pirep_id), JSON.stringify(entry)).toBe(true);
   });
@@ -798,7 +832,8 @@ describe("flights flown by automation", () => {
 describe("the Discord link", () => {
   // A stand-in address for the test only: site.config.json keeps discord_url null until the Discord exists.
   const invite = "https://discord.example/crossroads";
-  const withDiscord: Snapshot = { ...snapshot, airline: { ...snapshot.airline, discord_url: invite } };
+  // The link shows once both are set: the invite, and features.discord for the open server.
+  const withDiscord: Snapshot = withFeatures({ ...snapshot, airline: { ...snapshot.airline, discord_url: invite } }, { discord: true });
   const everyPage = (s: Snapshot) => [
     ...[HomePage, FleetPage, RoutesPage, DestinationsPage, ServicesPage, PlanPage, LivePage, CareersPage, HandbookPage, ResourcesPage, StatsPage, CrewPage, NewsPage, AboutPage, PilotsPage, NotFoundPage].map((Page) => renderToString(<Page snapshot={s} />)),
     renderToString(<AirportPage snapshot={s} icao="KIND" />),
@@ -825,14 +860,18 @@ describe("the Discord link", () => {
 });
 
 describe("where the data comes from", () => {
-  it("says the preview schedule is a copy of vAMSYS, and claims no refresh cadence it cannot keep", () => {
+  it("calls the preview the planned schedule until it is compared with vAMSYS, and claims no refresh cadence it cannot keep", () => {
     expect(snapshot.source).toBe("preview");
+    expect(snapshot.airline.schedule_status).toBe("planned");
     const footer = text(renderToString(<Footer snapshot={snapshot} />));
-    expect(footer).toContain("Schedule copied from vAMSYS · weather refreshed");
-    expect(footer).not.toContain("Schedule as published");
+    expect(footer).toContain("Planned schedule · weather refreshed");
+    expect(footer).not.toContain("copied from vAMSYS");
     const about = text(renderToString(<AboutPage snapshot={snapshot} />));
+    expect(about).toContain("the schedule, fleet and ranks here are the plan for our new vAMSYS airline");
     expect(about).not.toContain("snapshot of our vAMSYS data");
-    expect(about).toContain("a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day");
+    const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } };
+    expect(text(renderToString(<Footer snapshot={entered} />))).toContain("Schedule copied from vAMSYS · weather refreshed");
+    expect(text(renderToString(<AboutPage snapshot={entered} />))).toContain("a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day");
     // GitHub runs the scheduled job hours apart, not every 20 minutes as its cron asks.
     expect(about).not.toContain("every 20 minutes");
     const live: Snapshot = { ...snapshot, source: "vamsys" };
@@ -844,6 +883,15 @@ describe("where the data comes from", () => {
     expect(crew).toContain("Briefings are rebuilt with the latest weather several times a day, and each one shows when it was built.");
     expect(crew).not.toContain("every 20 minutes");
     expect(text(renderToString(<Footer snapshot={{ ...snapshot, source: "sample" }} />))).toContain("Sample data only · updated");
+  });
+
+  it("explains on the privacy page what the site loads and stores, who hosts it and how pilot IDs are shown", () => {
+    const page = text(renderToString(<PrivacyPage />));
+    for (const paragraph of PRIVACY_PARAGRAPHS) expect(page).toContain(paragraph.replace(/&/g, "&"));
+    expect(page).toContain("The site is hosted on GitHub Pages.");
+    expect(page).toContain("no cookies, no analytics and no tracking");
+    expect(renderToString(<Footer snapshot={snapshot} />)).toContain('<a href="#/privacy">Privacy</a>');
+    expect(renderToString(<PilotsPage snapshot={snapshot} />)).toContain('<a href="#/privacy">privacy page</a>');
   });
 });
 
@@ -929,8 +977,9 @@ describe("the weekly group flight", () => {
 
   it("comes from one value in site.config.json, shown in UTC and Indianapolis time", () => {
     const config = JSON.parse(readFileSync(new URL("../../site.config.json", import.meta.url), "utf-8"));
-    expect(config.group_flight).toEqual(sunday);
-    expect(snapshot.airline.group_flight).toEqual(sunday);
+    expect(config.group_flight).toEqual({ ...sunday, window_end_utc: "21:30", automation: false });
+    // The sync drops "automation" while it is false.
+    expect(snapshot.airline.group_flight).toEqual({ ...sunday, window_end_utc: "21:30" });
     // Indianapolis keeps daylight saving, so 20:00Z is 15:00 there in winter and 16:00 in summer.
     expect(weeklyTime(sunday, new Date("2026-11-12T12:00:00Z"))).toBe("Sundays at 20:00Z (15:00 in Indianapolis)");
     expect(weeklyTime(sunday, new Date("2027-07-01T12:00:00Z"))).toBe("Sundays at 20:00Z (16:00 in Indianapolis)");
@@ -968,7 +1017,7 @@ describe("the weekly group flight", () => {
     const events = page.indexOf("From vAMSYS Events");
     expect(events).toBeGreaterThan(page.indexOf("Every week Group flight"));
     expect(page.slice(events)).not.toMatch(/group flight/i);
-    expect(page.slice(events)).toContain("Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix. Open tours are on the Careers page");
+    expect(page.slice(events)).toContain("Events from vAMSYS will be listed here once the vAMSYS data connection is enabled. Until then, pilots find them under Events in Phoenix.");
     // With no group flight set, nothing about one.
     const none = at(snapshot.generated_at, null);
     expect(groupFlightNote(none)).toBeNull();
@@ -1030,7 +1079,7 @@ describe("the KTYQ base rule", () => {
       }
     }
     // The scan finds the rule wherever the site states it, so a page cannot pass by saying it differently.
-    for (const name of ["home", "fleet", "pilots", "handbook", "about", "news", "resources", "plan"]) expect(stating, name).toContain(name);
+    for (const name of ["home", "fleet", "pilots", "handbook", "about", "resources", "plan"]) expect(stating, name).toContain(name);
     // It catches the wording it replaced.
     for (const old of [
       "Light and mid-size aircraft, from the Piper M600 to the Citation X, start and end at Indianapolis Executive, KTYQ.",
@@ -1041,72 +1090,98 @@ describe("the KTYQ base rule", () => {
 
   it("says where the M600 flies wherever the rule is set out in full", () => {
     const rule = SOP_RULES.find((r) => r.title === "Right base, right aircraft");
+    // A base-rule NOTAM, once the new airline's NOTAM is published, says it in full too.
     const notam = NEWS.find((n) => n.kind === "NOTAM" && n.title.startsWith("Base rule"));
     const executive = snapshot.airline.divisions.find((d) => d.base === "KTYQ");
     const service = SERVICES.find((s) => s.division === executive?.name);
-    if (!rule || !notam || !executive || !service) throw new Error("the base rule, its NOTAM or the Executive division is missing");
+    if (!rule || !executive || !service) throw new Error("the base rule or the Executive division is missing");
     const faq = text(renderToString(<PilotsPage snapshot={snapshot} />));
     const handbook = text(renderToString(<HandbookPage snapshot={snapshot} />));
-    for (const copy of [rule.body, notam.body, executive.summary ?? "", service.points.join(" | "), faq, handbook]) {
+    for (const copy of [rule.body, ...(notam ? [notam.body] : []), executive.summary ?? "", service.points.join(" | "), faq, handbook]) {
       expect(copy).toMatch(/Piper M600[^.|]* between Westfield-Barnes and Hartford/);
       // The Piper M500 gets its own sentence too, after the jets and before the M600.
       expect(copy).toMatch(/Piper M500 turboprop[^.|]* shorter executive routes/);
     }
     expect(handbook).toContain("The Piper M600 flies only its own pair, CRX751/752 between Westfield-Barnes and Hartford");
-    for (const line of [notam.title, service.pitch]) expect(line).toMatch(/\bjets\b/);
+    for (const line of [...(notam ? [notam.title] : []), service.pitch]) expect(line).toMatch(/\bjets\b/);
   });
 });
 
 describe("joining", () => {
-  it("walks a new pilot through the vAMSYS sign-up as the vAMSYS docs describe it", () => {
+  it("lands with what the airline is, from its own data, and the planned schedule until it reads back", () => {
     const html = renderToString(<PilotsPage snapshot={snapshot} />);
     const page = text(html);
-    expect(page).toContain("create an account with your name, email address and a password, then confirm your email");
-    expect(page).toContain("Sign in on the same page with that account");
-    expect(page).toContain("vAMSYS gives you your pilot username, CRX and a number, so there's nothing to choose");
-    expect(html).toContain(`href="${RULES_URL}"`);
-    expect(page).toContain("install FSUIPC as well");
+    expect(joinTitle(snapshot)).toBe("Fly charters from Indianapolis, from the Citation Mustang to the 777F");
+    expect(page).toContain(joinTitle(snapshot));
+    const facts = networkFacts(snapshot);
+    const lede = joinLede(snapshot);
+    expect(lede).toBe(`${FREE} The planned schedule for our new vAMSYS airline: ${facts.aircraftTypes} aircraft types and ${facts.routes} routes across ${facts.countries} countries and territories, based at two Indianapolis airports.`);
+    expect(lede).not.toMatch(/Book on vAMSYS|routes from/);
+    const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } };
+    expect(joinLede(entered)).toContain("Book on vAMSYS, track with Pegasus.");
+    expect(joinTitle({ fleet: [] })).toBe("Fly charters from Indianapolis");
+  });
+
+  it("walks a new pilot from sign-up to the first PIREP, naming only what exists on the new airline", () => {
+    const html = renderToString(<PilotsPage snapshot={snapshot} />);
+    const page = text(html);
+    expect(page).toContain("Create your pilot account on vAMSYS: your name, email and a password, then accept the Crossroads rules. vAMSYS gives you a CRX pilot ID.");
+    expect(page).toContain("Sign in with that account instead of making a new one: vAMSYS allows one account per person");
+    // No rules link while the login link is unset, and no staff-approval claim until it reads back.
+    expect(html).not.toContain("/rules");
+    expect(page).not.toContain("No staff approval needed");
+    expect(text(renderToString(<PilotsPage snapshot={withFeatures(snapshot, { auto_approval: true })} />))).toContain("No staff approval needed.");
+    expect(page).toContain("On MSFS it needs FSUIPC and its WASM module.");
     expect(page).toContain("Pegasus lists Crossroads only once you hold a booking");
     expect(page).toContain("Book before you fly");
     expect(page).toContain("use Jumpseat in Phoenix first");
     expect(page).toContain("under My vAMSYS Account → Social, Online & 3rd Party");
-    // Retired copy that did not match vAMSYS: a "Register link", a username you choose, staff approval as a given.
-    expect(page).not.toMatch(/Register link|username you're happy|Once staff approve|application to accepted|Staff review it|Staff review every PIREP/);
-    // Phoenix processes PIREPs automatically; staff see the flagged ones and the ones with a comment.
-    expect(page).toContain("staff review any PIREP that is flagged or carries a comment");
-    // Two vAMSYS blockers from the Pegasus docs and the Phoenix Scores page.
-    expect(page).toContain("If you hold two bookings, Pegasus always loads the older one");
+    expect(page).toContain(BOOKING_RULE);
+    // No tour has read back yet, so the first flight is any route from KTYQ.
+    expect(page).toContain("Book any route from KTYQ. If Phoenix shows you somewhere else, use Jumpseat first.");
+    expect(page).not.toContain("Your first flight");
+    // Retired copy that did not match vAMSYS, and claims not yet proven on the new airline.
+    expect(page).not.toMatch(/Register link|username you're happy|Once staff approve|application to accepted|Staff review it|Staff review every PIREP|carries a comment|accepted automatically|Pegasus always loads the older one|60.250/);
+    expect(page).toContain("Pegasus files your PIREP when you shut down, and it appears in Phoenix with its status. A comment is optional.");
     expect(page).toContain("If a PIREP shows Reply Needed, answer the staff comment in Phoenix first: until you do, you can't start another flight");
-    // Where to get help: the route the vAMSYS Getting help page names, after the VATSIM answer.
-    expect(page).toContain("Where do I get help once I'm flying? Questions about a booking, a PIREP or your rank: add a comment on your PIREP in Phoenix. A comment sends the PIREP to staff review");
+    // Where to get help, after the VATSIM answer; Discord only once it is open.
+    expect(page).toContain("Where do I get help once I'm flying? Questions about a booking, a PIREP or your rank: add a comment on your PIREP in Phoenix; staff read comments when they look at the queue.");
     expect(page.indexOf("Where do I get help")).toBeGreaterThan(page.indexOf("Do I have to fly on VATSIM?"));
+    expect(page).toContain("Is my name shown on this site? No. The site shows flights by callsign.");
+    expect(page).toContain("Which simulators can I use? Any simulator Pegasus ACARS supports");
+    expect(page).toContain("Can I fly offline? Yes. Every flight Pegasus tracks counts, online or offline.");
+    expect(page).toContain(DISCLOSURE);
   });
 
   it("says plainly that the airline is new, with the join terms; claims no pilot numbers and implies no other pilots", () => {
     const page = text(renderToString(<PilotsPage snapshot={snapshot} />));
-    expect(NEW_AIRLINE).toContain("Founding pilots welcome; you could be one of the first.");
-    expect(JOIN_TERMS).toBe("Free to join; no activity requirement for the first 30 days.");
-    expect(page).toContain(`A new airline ${NEW_AIRLINE} ${JOIN_TERMS}`);
-    // A date, yes; a head count, never.
-    expect(NEW_AIRLINE).not.toMatch(/[0-9][0-9,]* (pilots|members)|hundreds|thousands|dozens|growing community/i);
+    expect(snapshot.airline.va_opened ?? null).toBeNull();
+    const note = newAirlineNote(snapshot);
+    expect(note).toBe("Crossroads is a new airline on vAMSYS and is just getting started. You could be one of the first.");
+    expect(JOIN_TERMS).toBe("Free to join and fly.");
+    expect(page).toContain(`A new airline ${note} ${JOIN_TERMS}`);
+    // The opening month only once it is read.
+    expect(openedPhrase({ airline: { ...snapshot.airline, va_opened: "2026-12" } })).toBe("Crossroads opened on vAMSYS in December 2026 and is just getting started.");
+    // A head count, never; no founding promise before the Founding Pilot rank exists.
+    expect(note).not.toMatch(/[0-9][0-9,]* (pilots|members)|hundreds|thousands|dozens|growing community/i);
     const home = text(renderToString(<HomePage snapshot={snapshot} />));
-    expect(home).toContain(`Founding pilots welcome. Crossroads opened on vAMSYS in November 2026 and is just getting started, so you could be one of the first. ${JOIN_TERMS}`);
-    // Nothing that sizes up a roster or speaks for pilots who may not exist yet.
-    for (const t of [page, home, text(renderToString(<LivePage snapshot={snapshot} />))]) expect(t).not.toMatch(/roster|very few|tiny|our pilots/i);
+    expect(FIRST_PILOTS).toBe("First pilots welcome.");
+    expect(home).toContain(`${FIRST_PILOTS} ${note} ${JOIN_TERMS}`);
+    for (const t of [page, home, text(renderToString(<LivePage snapshot={snapshot} />)), text(renderToString(<AboutPage snapshot={snapshot} />))]) {
+      expect(t).not.toMatch(/roster|very few|tiny|our pilots|Founding pilots?|November 2026|for the first 30 days|No activity requirement[.]/i);
+    }
   });
 
-  it("labels the three setup flights as setup test flights, not as pilot or logbook activity", () => {
+  it("shows no flight from the first airline: an honest empty state instead", () => {
     const home = text(renderToString(<HomePage snapshot={{ ...snapshot, recent_flights: [] }} />));
-    expect(home).toContain("Airline setup Setup test flights");
-    expect(home).toContain(SETUP_NOTE);
-    expect(SETUP_NOTE).toContain("founder's automation tools while the airline was being built");
-    expect(home).not.toMatch(/Logbook firsts|PIREPs accepted|Just landed/);
-    const news = NEWS.filter((n) => n.body.includes("CRX115"));
-    expect(news.map((n) => n.title)).toEqual(["Setup test flights"]);
-    expect(news[0]!.body).toContain("They were tests of the airline's setup, not pilot flights.");
-    for (const item of NEWS) expect(`${item.title} ${item.body}`).not.toMatch(/PIREPs accepted|logbook entries were accepted/i);
-    expect(FLEET_INFO.PRM1!.blurb).toContain("setup test flight");
-    expect(FLEET_INFO.C750!.blurb).toContain("setup test flight");
+    expect(home).toContain("Now forming The schedule");
+    expect(home).toContain("Longest leg");
+    expect(home).not.toMatch(/Setup test flights|setup test flight|Logbook firsts|PIREPs accepted/i);
+    const live = text(renderToString(<HomePage snapshot={{ ...snapshot, source: "vamsys", recent_flights: [] }} />));
+    expect(live).toContain(`Just landed Latest flights ${NO_FLIGHTS_YET}`);
+    expect(NEWS.filter((n) => n.body.includes("CRX115"))).toEqual([]);
+    expect(FLEET_INFO.PRM1!.blurb).not.toContain("setup test flight");
+    expect(FLEET_INFO.C750!.blurb).not.toContain("setup test flight");
   });
 
   it("quotes the VATSIM Code of Conduct instead of paraphrasing it", () => {
@@ -1134,21 +1209,23 @@ describe("joining", () => {
     expect(page).not.toContain("Never leave a connected aircraft paused or unattended");
   });
 
-  it("suggests the starter tour's first leg as the first flight, in the KTYQ jet that comes with MSFS 2024", () => {
-    const starter = TOURS.find((t) => t.starter);
-    const first = firstFlight(snapshot);
-    if (!starter || !first) throw new Error("no starter tour or first flight");
-    expect([first.route.from, first.route.to]).toEqual(starter.legs[0]);
+  it("suggests a starter tour's first leg as the first flight once a tour exists, in the KTYQ jet that comes with MSFS 2024", () => {
+    // A stand-in tour for the test: the real ones are listed only after they read back on the new airline.
+    const tour = { name: "Starter Tour", window: "", points: 0, summary: "", legs: [["KTYQ", "KSDF"], ["KSDF", "KTYQ"]] as [string, string][], starter: true };
+    expect(firstFlight(snapshot)).toBeNull();
+    const first = firstFlight(snapshot, [tour]);
+    if (!first) throw new Error("the stand-in tour's first leg is not on the schedule");
+    expect([first.route.from, first.route.to]).toEqual(tour.legs[0]);
     const ktyq = defaultSimTypes(snapshot).filter((f) => baseFor(f.code) === "KTYQ");
     expect(ktyq.map((f) => f.code)).toEqual(["C25C"]);
     expect(first.defaults.map((f) => f.code)).toEqual(["C25C"]);
     // Markup as served, without the comments React puts between adjacent text nodes.
-    const html = renderToString(<PilotsPage snapshot={snapshot} />).replace(/<!-- -->/g, "");
+    const html = renderToString(<ul><FirstFlightCard first={first} snapshot={snapshot} /></ul>).replace(/<!-- -->/g, "");
     expect(html).toContain(`<a class="text-link" href="${routeHref(first.route)}"><span>Route details and SimBrief link<span class="visually-hidden">: ${routeKey(first.route)}</span>`);
-    const page = text(html);
-    expect(page).toContain(`No add-on needed: the ${shortName(ktyq[0]!.name)} comes with MSFS 2024 and flies this route.`);
-    expect(page).toContain(`It's leg 1 of the ${starter.name} tour. Register for the tour under Events in Phoenix first`);
-    expect(page).toContain(`${formatNumber(first.route.distance_nm)} nm`);
+    const card = text(html);
+    expect(card).toContain(`No add-on needed: the ${shortName(ktyq[0]!.name)} comes with MSFS 2024 and flies this route.`);
+    expect(card).toContain(`It's leg 1 of the ${tour.name} tour. Register for the tour under Events in Phoenix first`);
+    expect(card).toContain(`${formatNumber(first.route.distance_nm)} nm`);
     expect(text(renderToString(<HomePage snapshot={snapshot} />))).toContain(`Start as a Cadet at KTYQ in the ${shortName(ktyq[0]!.name)}, which comes with MSFS 2024.`);
   });
 
@@ -1156,31 +1233,28 @@ describe("joining", () => {
     const defaults = defaultSimTypes(snapshot);
     expect(defaults.map((f) => f.code)).toEqual(["C25C"]);
     expect(snapshot.airline.sim_aircraft?.C700).toBe("Cessna Citation Longitude (MSFS 2024 Premium Deluxe/Aviator)");
-    const count = snapshot.routes.filter((r) => r.types.includes("C25C")).length;
-    // Round 13 schedule: the CJ4 flies 150 of the 316 routes.
-    expect([count, snapshot.routes.length]).toEqual([150, 316]);
+    const undated = snapshot.routes.filter((r) => !r.end);
+    const count = undated.filter((r) => r.types.includes("C25C")).length;
+    expect(count).toBeGreaterThan(0);
     expect(routesForTypes(snapshot, defaults)).toHaveLength(count);
     const page = text(renderToString(<PilotsPage snapshot={snapshot} />));
-    expect(page).toContain(`Do I need add-on aircraft? Not to start. The Citation CJ4 comes with every edition of MSFS 2024 and flies ${count} of our ${snapshot.routes.length} routes.`);
-    expect(page).not.toMatch(/Longitude (comes|come) with/);
+    expect(page).toContain(`Do I need add-on aircraft? Not to start. The Citation CJ4 comes with every edition of MSFS 2024 and flies ${count} of our ${undated.length} routes.`);
+    expect(page).toContain(`Fly what you own The Citation CJ4 comes with every edition of Microsoft Flight Simulator 2024, and it flies ${count} of our ${undated.length} routes. The Citation Longitude comes with the Premium Deluxe and Aviator editions.`);
+    expect(page).not.toMatch(/Longitude (comes|come) with every edition/);
     const none: Snapshot = { ...snapshot, airline: { ...snapshot.airline, sim_aircraft: {} } };
-    expect(text(renderToString(<PilotsPage snapshot={none} />))).not.toContain("Do I need add-on aircraft?");
+    const bare = text(renderToString(<PilotsPage snapshot={none} />));
+    expect(bare).not.toContain("Do I need add-on aircraft?");
+    expect(bare).not.toContain("What you get on day one");
   });
 
   it("opens every route from day one, as vAMSYS Ranks & Milestones says: no answer, rank note or blurb starts careers in the Mustang or holds the CJ4 back", () => {
     const pilots = text(renderToString(<PilotsPage snapshot={snapshot} />));
     expect(pilots).toContain("Do I need real-world flying experience? No. Bring your simulator and a willingness to fly by the book.");
     expect(pilots).toContain("Every route is open to every pilot.");
-    const starter = TOURS.find((t) => t.starter);
-    const first = firstFlight(snapshot);
-    if (!starter || !first) throw new Error("no starter tour or first flight");
-    // The Cadet note names the first flight the Pilots page suggests (the handbook's CRX153, KTYQ-KSDF) and the CJ4.
-    expect([first.route.callsign, first.route.from, first.route.to]).toEqual(["CRX153", "KTYQ", "KSDF"]);
-    expect(first.route.types).toContain("C25C");
     // The rank notes stand in for the rank descriptions, which vAMSYS leaves empty in the snapshot.
     const blank: Snapshot = { ...snapshot, ranks: snapshot.ranks.map((r) => ({ ...r, description: null })) };
     const careers = text(renderToString(<CareersPage snapshot={blank} />));
-    expect(careers).toContain(`Day one. Fly the ${starter.name} from KTYQ (${first.route.callsign} to Louisville first) in the CJ4 or any KTYQ jet, and get your first PIREPs accepted.`);
+    expect(careers).toContain("Day one. Fly any route from KTYQ in the CJ4 or any KTYQ jet, and get your first PIREPs accepted.");
     expect(careers).toContain("Comfortable with the KTYQ routine. Try the longer legs to Aspen, Scottsdale and Las Vegas.");
     expect(careers).toContain("A steady logbook. Take the Hawker or Citation X to the Caribbean and the West Coast, or cross to KIND for an E-Jet charter.");
     // The Captain note names real KTYQ routes the Hawker and Citation X fly.
@@ -1196,14 +1270,27 @@ describe("joining", () => {
     for (const page of pages) expect(page).not.toMatch(/career ladder starts|starts you in light jets|work up from there|every Crossroads career starts|Time to try the CJ4|routine on short hops in the Mustang|Step up to the Hawker|your first E-Jet/i);
   });
 
-  it("counts hours and accepted PIREPs toward a rank only: the walkthrough promises no airline statistics from PIREPs", () => {
+  it("counts hours and accepted PIREPs toward a rank only: the join flow promises no airline statistics from PIREPs", () => {
     const page = text(renderToString(<PilotsPage snapshot={snapshot} />));
     // The wording of the vAMSYS Pilot Handbook and booking pages.
-    expect(page).toContain("Your hours and accepted PIREPs count toward your rank.");
+    expect(page).toContain("Your hours and accepted PIREPs count toward your rank");
     expect(page).not.toMatch(/statistics on this site/i);
     // Without vAMSYS flight statistics (the schedule preview), Home says when they will appear.
     const preview: Snapshot = { ...snapshot, stats: { all_time: null, last_30_days: null } };
     expect(text(renderToString(<HomePage snapshot={preview} />))).toContain("Flight statistics appear once live vAMSYS data is connected.");
+  });
+
+  it("names the Global 6000 nowhere while features.glex is false, and joins it to the large-cabin copy once it is true", () => {
+    expect(snapshot.airline.features?.glex).toBe(false);
+    expect(snapshot.fleet.map((f) => f.code)).not.toContain("GLEX");
+    const everyPage = [HomePage, FleetPage, RoutesPage, DestinationsPage, ServicesPage, PlanPage, LivePage, CareersPage, HandbookPage, ResourcesPage, StatsPage, NewsPage, AboutPage, PilotsPage].map((Page) => text(renderToString(<Page snapshot={snapshot} />)));
+    for (const page of everyPage) expect(page).not.toMatch(/Global 6000|GLEX|N6KCR/);
+    expect(withGlex("Longitude, G650, G700", false)).toBe("Longitude, G650, G700");
+    expect(withGlex("Longitude, G650, G700", true)).toBe("Longitude, G650, G700, Global 6000");
+    expect(shortName("Bombardier Global 6000")).toBe("Global 6000");
+    const on = withFeatures(snapshot, { glex: true });
+    expect(text(renderToString(<HandbookPage snapshot={on} />))).toContain("Longitude, G650, G700, Global 6000");
+    expect(text(renderToString(<ServicesPage snapshot={on} />))).toContain("Longitude, G650, G700 and Global 6000 at KIND");
   });
 });
 

@@ -179,7 +179,14 @@ describe("routes and divisions", () => {
 
   it("summarises the network without counting the bases as destinations", () => {
     const facts = networkFacts(snapshot);
-    expect(facts).toMatchObject({ aircraftTypes: 22, routes: 316, destinations: 111 });
+    // Counted from the data, never typed: routes with no end date, destinations apart from the bases.
+    const undated = snapshot.routes.filter((r) => !r.end);
+    const served = new Set(undated.flatMap((r) => [r.from, r.to]));
+    const baseSet = new Set(snapshot.hubs.flatMap((h) => h.airports));
+    expect(facts).toMatchObject({ aircraftTypes: snapshot.fleet.length, routes: undated.length, destinations: [...served].filter((icao) => !baseSet.has(icao)).length });
+    // A dated route (a seasonal special or a charter) never inflates the count.
+    const first = snapshot.routes[0]!;
+    expect(networkFacts({ ...snapshot, routes: [...snapshot.routes, { ...first, callsign: "CRX999", end: "2027-01-01T23:59:59Z" }] }).routes).toBe(undated.length);
     expect(facts.countries).toBeGreaterThanOrEqual(5);
   });
 });

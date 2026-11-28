@@ -7,7 +7,7 @@ export const DEFAULT_AIRLINE_NAME = "Crossroads Executive & Charter";
 
 /** The parts of a snapshot the head facts are built from. Every field is optional: the build reads raw JSON. */
 export interface FactsSource {
-  airline?: { name?: string | null; divisions?: readonly unknown[] | null; join_url?: string | null } | null;
+  airline?: { name?: string | null; divisions?: readonly unknown[] | null; join_url?: string | null; schedule_status?: string | null } | null;
   fleet?: readonly unknown[] | null;
   routes?: readonly unknown[] | null;
   hubs?: readonly ({ airports?: readonly string[] | null } | null)[] | null;
@@ -71,10 +71,12 @@ export function homeTitle(name?: string | null): string {
 
 /**
  * Search-result description of the site (the meta description of the home page). Kept within 160
- * characters. It invites pilots to join only while registration is open (join_url set).
+ * characters. It invites pilots to join only while registration is open (join_url set). While the
+ * schedule is planned (not yet compared with what vAMSYS holds), the counts are called a planned
+ * schedule and nothing says the airline flies them.
  */
-export function siteDescription(counts: SiteCounts | null, open = false): string {
-  const end = open ? "Join on vAMSYS." : "Flies on vAMSYS.";
+export function siteDescription(counts: SiteCounts | null, open = false, planned = false): string {
+  const end = open ? "Join on vAMSYS." : planned ? (counts ? "Planned schedule." : "Forming on vAMSYS.") : "Flies on vAMSYS.";
   if (!counts) {
     return `A fictional flight-sim virtual airline from Indianapolis: light jets to the A380 and 777F in executive, charter, sports and cargo divisions. ${end}`;
   }
@@ -84,12 +86,12 @@ export function siteDescription(counts: SiteCounts | null, open = false): string
 }
 
 /** Shorter-sentence description for link previews (Open Graph: Discord, Reddit, Facebook). */
-export function socialDescription(counts: SiteCounts | null): string {
+export function socialDescription(counts: SiteCounts | null, planned = false): string {
   if (!counts) {
     return "Light jets to the A380 and 777F from Indianapolis: executive, charter, sports and cargo flying on one career path. A fictional virtual airline for flight simulation on vAMSYS.";
   }
   const bases = `${capital(numberWord(counts.bases))} Indianapolis ${plural(counts.bases, "base", "bases")}`;
-  const routes = digits(counts.routes, "route", "routes");
+  const routes = `${digits(counts.routes, "route", "routes")}${planned ? " planned" : ""}`;
   const divisions = `${numberWord(counts.divisions)} ${plural(counts.divisions, "division", "divisions")}`;
   return `Light jets to the A380 and 777F. ${bases}, ${routes}, ${divisions} and one career path. A fictional virtual airline for flight simulation on vAMSYS.`;
 }
@@ -97,10 +99,12 @@ export function socialDescription(counts: SiteCounts | null): string {
 /** Values for the {{placeholders}} in index.html. */
 export function htmlFacts(source: FactsSource | null | undefined): Record<string, string> {
   const counts = countsFromSnapshot(source);
+  // A snapshot says "planned" until its schedule is "entered" (compared with the vAMSYS route export).
+  const planned = Boolean(source?.airline) && source?.airline?.schedule_status !== "entered";
   return {
     site_title: homeTitle(source?.airline?.name),
-    site_description: siteDescription(counts, Boolean(source?.airline?.join_url)),
-    social_description: socialDescription(counts),
+    site_description: siteDescription(counts, Boolean(source?.airline?.join_url), planned),
+    social_description: socialDescription(counts, planned),
   };
 }
 
