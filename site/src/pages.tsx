@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { AirlineEvent, Division, FleetType, LiveFlight, Rank, Route, Snapshot } from "./data";
+import type { AirlineEvent, Charter, Division, FleetType, LiveFlight, Rank, Route, Snapshot } from "./data";
 import {
   POINT_TO_POINT,
   countsPublic,
@@ -350,6 +350,7 @@ export function HomePage({ snapshot }: PageProps) {
   const baseList = useMemo(() => bases(snapshot), [snapshot]);
   const e190 = FLEET_INFO.E190?.livery;
   const divisionCount = airline.divisions.length;
+  const charterCount = snapshot.charters?.length ?? 0;
 
   return (
     <>
@@ -417,6 +418,12 @@ export function HomePage({ snapshot }: PageProps) {
         </div>
         <p className="stats__source">{all ? "Statistics from vAMSYS, updated with every sync." : "Counted from the published schedule. Flight statistics appear once live vAMSYS data is connected."}</p>
       </section>
+      ) : null}
+
+      {charterCount ? (
+        <section className="page">
+          <p className="callout">{`Open and upcoming charters: ${charterCount}. `}<a className="text-link" href="#/live">See the charter board</a></p>
+        </section>
       ) : null}
 
       <section className="page">
@@ -631,7 +638,64 @@ export function LivePage({ snapshot }: PageProps) {
         ) : null}
         <p className="fineprint">{AUTOMATION_DISCLOSURE}</p>
       </section>
+      <CharterBoard snapshot={snapshot} />
     </>
+  );
+}
+
+// ------------------------------------------------------------------ charter board
+
+const UTC_WHEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+
+/** A moment in UTC, the way the charter board writes it: "1 Dec, 18:00 UTC". */
+function utcWhen(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : `${UTC_WHEN.format(date)} UTC`;
+}
+
+/** When a board charter can be booked, in UTC, or null when it carries no dates. */
+export function charterWindow(charter: Pick<Charter, "start" | "end">): string | null {
+  if (!charter.start && !charter.end) return null;
+  const from = charter.start ? utcWhen(charter.start) : "now";
+  return charter.end ? `Bookable ${from} to ${utcWhen(charter.end)}` : `Bookable from ${from}`;
+}
+
+function CharterCard({ charter, snapshot }: { charter: Charter; snapshot: Snapshot }) {
+  const names = Object.fromEntries(snapshot.fleet.map((f) => [f.code, shortName(f.name)]));
+  const when = charterWindow(charter);
+  return (
+    <li className="mini-card">
+      <p className="eyebrow">{charter.kind === "empty_leg" ? "Empty leg" : "Charter"}</p>
+      <h3 className="h3">{charter.callsign ?? charter.flight_number ?? "Charter"} <Leg from={charter.from} to={charter.to} snapshot={snapshot} /></h3>
+      <ul className="ticks">
+        {charter.distance_nm != null ? <li>{`${formatNumber(charter.distance_nm)} nm`}</li> : null}
+        {charter.types.length ? (
+          <li>{charter.types.map((code, i) => <span key={code}>{i ? ", " : ""}<a href={typeHref(code)}>{names[code] ?? code}</a></span>)}</li>
+        ) : null}
+        {when ? <li>{when}</li> : null}
+        {charter.departure_time ? <li>{`Departs ${charter.departure_time}Z`}</li> : null}
+        {/* Only a charter has a client; the remark is the fictional, generic one from the route. */}
+        {charter.kind === "charter" && charter.remarks ? <li>{`Fictional client: ${charter.remarks}`}</li> : null}
+      </ul>
+    </li>
+  );
+}
+
+/**
+ * "Open and upcoming charters": the board's charters and their empty legs, open now or within the
+ * look-ahead window, open ones first (the sync's order). Nothing at all while there are none.
+ */
+export function CharterBoard({ snapshot }: PageProps) {
+  const charters = snapshot.charters ?? [];
+  if (!charters.length) return null;
+  return (
+    <section className="page" id="charters">
+      <SectionHead eyebrow="Charter board" title="Open and upcoming charters" />
+      <ul className="two-up day-one">
+        {charters.map((charter, i) => <CharterCard key={`${charter.callsign ?? `${charter.from}-${charter.to}`}-${i}`} charter={charter} snapshot={snapshot} />)}
+      </ul>
+      <p className="fineprint">Charters are fictional trips for flight simulation. Book them in Phoenix like any route while they are listed.</p>
+    </section>
   );
 }
 

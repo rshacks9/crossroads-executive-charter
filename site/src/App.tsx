@@ -6,6 +6,7 @@ import { AboutPage, CareersPage, HandbookPage, NewsPage, ServicesPage } from "./
 import { DISCORD_LABEL, FleetPage, HomePage, LivePage, PilotsPage, RoutesPage } from "./pages";
 import { AirportPage, DestinationsPage, NotFoundPage, PlanPage, ResourcesPage, RoutePage, SearchDialog, StatsPage, TypePage } from "./explore-pages";
 import { PrivacyPage } from "./privacy";
+import { LeaderboardPage } from "./leaderboard";
 import type { Location } from "./explore";
 import { SEARCH_EVENT, findRoute, isSearchShortcut, parseLocation, setMeta } from "./explore";
 import { DEFAULT_AIRLINE_NAME, countsFromSnapshot, homeTitle, siteDescription } from "./html-facts";
@@ -28,6 +29,7 @@ export const ROUTES = [
   { path: "news", label: "News", nav: true, description: "Launch news, fleet and network changes and standing NOTAMs." },
   { path: "about", label: "About", nav: false, description: "Crossroads Executive & Charter, a fictional virtual airline built at the Crossroads of America, Indianapolis." },
   { path: "privacy", label: "Privacy", nav: false, description: "What this site loads and stores, who hosts it, and how pilot IDs are shown." },
+  { path: "leaderboard", label: "Leaderboard", nav: false, description: "Accepted flights over the last month by pilots who asked to be listed, shown by pilot ID only." },
   { path: "pilots", label: "Fly with us", nav: true, description: "How to join Crossroads on vAMSYS and fly your first flight, from sign-up to accepted PIREP." },
 ] as const;
 
@@ -385,8 +387,9 @@ export function App() {
 
   // Every page but Home, in ROUTES order so "Fly with us" stays last. Pages without a place in the
   // desktop bar (nav: false) are listed in the menu only: .nav__extra is hidden from 1361 px.
-  // The privacy page is linked from the footer and the join page, not the menu.
-  const navRoutes = ROUTES.filter((r) => r.path && r.path !== "privacy");
+  // The privacy page is linked from the footer and the join page, not the menu; the leaderboard only from
+  // the pages that show it once it is open.
+  const navRoutes = ROUTES.filter((r) => r.path && r.path !== "privacy" && r.path !== "leaderboard");
 
   return (
     <div className="shell">
@@ -491,6 +494,8 @@ export function App() {
           <PilotsPage snapshot={snapshot} />
         ) : path === "privacy" ? (
           <PrivacyPage />
+        ) : path === "leaderboard" ? (
+          <LeaderboardPage snapshot={snapshot} />
         ) : path === "crew" ? (
           <CrewPage snapshot={snapshot} />
         ) : (

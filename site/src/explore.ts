@@ -11,7 +11,7 @@ import type { Tour } from "./content";
 
 export const PAGES = [
   "", "fleet", "routes", "destinations", "services", "plan", "live", "careers", "handbook",
-  "resources", "stats", "crew", "news", "about", "pilots", "privacy",
+  "resources", "stats", "crew", "news", "about", "pilots", "privacy", "leaderboard",
 ] as const;
 export type PagePath = (typeof PAGES)[number];
 
