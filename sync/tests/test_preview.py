@@ -56,8 +56,8 @@ class PreviewTests(unittest.TestCase):
                 self.assertTrue(set(route["types"]).isdisjoint(small), route)
 
     def test_weekly_group_flight_from_the_config(self):
-        # Sundays at 20:00 UTC, starting once registration opens (set 12 November 2026).
-        self.assertEqual(self.snapshot["airline"]["group_flight"], {"weekday": "Sunday", "utc": "20:00"})
+        # Sundays at 20:00 UTC, window to 21:30 UTC; the first date is set once the first Sunday Event reads back.
+        self.assertEqual(self.snapshot["airline"]["group_flight"], {"weekday": "Sunday", "utc": "20:00", "window_end_utc": "21:30"})
 
     def test_new_jets_and_registrations(self):
         regs = {f["code"]: f["registrations"] for f in self.snapshot["fleet"]}

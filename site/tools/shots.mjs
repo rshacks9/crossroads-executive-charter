@@ -250,7 +250,9 @@ async function headCheck(browser, loadedHome, snapshot) {
     const types = stated(text, /(\d[\d,]*) aircraft types?/);
     const routes = stated(text, /(\d[\d,]*) routes?/);
     if (types !== null && types !== snapshot.fleet.length) head.problems.push(`the ${name} says ${types} aircraft types; the data has ${snapshot.fleet.length}`);
-    if (routes !== null && routes !== snapshot.routes.length) head.problems.push(`the ${name} says ${routes} routes; the data has ${snapshot.routes.length}`);
+    // Counts count routes with no end date (dated specials and charters never inflate them), as html-facts does.
+    const undated = snapshot.routes.filter((r) => !r.end).length;
+    if (routes !== null && routes !== undated) head.problems.push(`the ${name} says ${routes} routes; the data has ${undated}`);
   }
   if (loadedHome) {
     head.matchesLoaded = loadedHome.title === head.title && loadedHome.description === head.description;

@@ -21,6 +21,9 @@ export interface SiteCounts {
 }
 
 const size = (list: unknown): number => (Array.isArray(list) ? list.length : 0);
+/** Routes with no end date: dated specials and charters never inflate "N routes" (the rule of undatedRoutes in data.ts). */
+const undated = (list: unknown): number =>
+  Array.isArray(list) ? list.filter((r) => !(r && typeof r === "object" && (r as { end?: unknown }).end)).length : 0;
 
 /** Counts for the descriptions, or null when any of them is missing, so that a zero is never published. */
 export function countsFromSnapshot(source: FactsSource | null | undefined): SiteCounts | null {
@@ -36,7 +39,7 @@ export function countsFromSnapshot(source: FactsSource | null | undefined): Site
   }
   const counts: SiteCounts = {
     types: size(source.fleet),
-    routes: size(source.routes),
+    routes: undated(source.routes),
     bases: bases.size,
     divisions: size(source.airline?.divisions),
   };

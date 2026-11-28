@@ -7,24 +7,15 @@
  "discord_url": null,
  "contact_email": null,
  "show_pilot_names": false,
+ "va_opened": null,
+ "schedule_status": "planned",
  "group_flight": {
   "weekday": "Sunday",
-  "utc": "20:00"
+  "utc": "20:00",
+  "window_end_utc": "21:30",
+  "automation": false
  },
- "automation_flights": [
-  {
-   "booking_id": 4875826,
-   "note": "CRX115 KTYQ-KMDW, 11 Nov 2026, setup test flight"
-  },
-  {
-   "booking_id": 4875854,
-   "note": "CRX116 KMDW-KTYQ, 11 Nov 2026, setup test flight"
-  },
-  {
-   "booking_id": 4875919,
-   "note": "CRX121 KTYQ-KBDL, 11 Nov 2026, setup test flight"
-  }
- ],
+ "automation_flights": [],
  "live_gate": {
   "route_ratio": 0.95,
   "base_airports": [
@@ -36,11 +27,34 @@
   "url": "https://flycrossroads.com/data/snapshot.json",
   "max_age_h": 6
  },
+ "vamsys_settings": {
+  "booking_validity_h": 24,
+  "pirep_reply_days": 7
+ },
+ "features": {
+  "glex": false,
+  "ratings": false,
+  "badges": false,
+  "founding_pilot": false,
+  "rank_transfer": false,
+  "scoring": false,
+  "auto_accept": false,
+  "claims": false,
+  "policy_signed": false,
+  "first_charter": false,
+  "group_flight_event": false,
+  "next_departures": false,
+  "acars_page": false,
+  "remark_notam": false,
+  "auto_approval": false,
+  "discord": false
+ },
  "divisions": [
   {
    "name": "Executive",
    "base": "KTYQ",
    "summary": "Light and mid-size jets from Indianapolis Executive, Mustang to Citation X, plus the Longitude and Gulfstreams at KIND. Teterboro, Aspen, Vail, Toronto, Geneva and Le Bourget. The Piper M500 turboprop flies the shorter executive routes. The Piper M600 flies its own hop between Westfield-Barnes and Hartford.",
+   "summary_glex": "Light and mid-size jets from Indianapolis Executive, Mustang to Citation X, plus the Longitude, Gulfstreams and Global 6000 at KIND. Teterboro, Aspen, Vail, Toronto, Geneva and Le Bourget. The Piper M500 turboprop flies the shorter executive routes. The Piper M600 flies its own hop between Westfield-Barnes and Hartford.",
    "fleets": [
     "P46T",
     "M600",
@@ -54,7 +68,8 @@
     "C750",
     "C700",
     "GLF6",
-    "GA7C"
+    "GA7C",
+    "GLEX"
    ]
   },
   {
@@ -94,21 +109,21 @@
   "C510": "Cockspur Citation Mustang (add-on)",
   "PRM1": "Carenado B390 Premier IA (add-on)",
   "C25C": "Cessna Citation CJ4 (MSFS 2024 Standard)",
-  "LJ35": "Flysimware Learjet 35A (add-on)",
+  "LJ35": "Learjet 35A add-on (model to be confirmed)",
   "E55P": "FSReborn Phenom 300E (add-on)",
   "H25B": "FlightFX Hawker 800XP (add-on)",
   "C680": "Skyward Simulations Citation Sovereign+ (add-on)",
   "C750": "FlightFX Citation X (add-on)",
   "C700": "Cessna Citation Longitude (MSFS 2024 Premium Deluxe/Aviator)",
-  "GLF6": "Gulfstream G650 (community mod)",
-  "GA7C": "Gulfstream G700 (community mod)",
-  "BCS3": "Synaptic Simulations A220 (add-on)",
-  "A346": "Aerosoft A340-600 Professional (add-on)",
+  "GLF6": "Gulfstream G650 add-on (model to be confirmed)",
+  "GA7C": "Gulfstream G700 add-on (model to be confirmed)",
+  "BCS3": "Airbus A220-300 add-on (model to be confirmed)",
+  "A346": "Airbus A340-600 add-on (model to be confirmed)",
   "A388": "iniBuilds A380 (add-on)",
   "E175": "FlightSim Studio E175 (add-on)",
   "E190": "FlightSim Studio E190 (add-on)",
   "B752": "Bluebird Simulations 757-200 (add-on)",
-  "A306": "iniBuilds A300-600 (add-on)",
+  "A306": "Airbus A300-600F add-on (model to be confirmed)",
   "MD11": "TFDi Design MD-11F (add-on)",
   "B77L": "PMDG 777F (add-on)"
  }

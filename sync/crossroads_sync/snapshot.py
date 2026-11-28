@@ -12,7 +12,7 @@ from __future__ import annotations
 import html
 import math
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping
 
 from . import SCHEMA
@@ -35,6 +35,16 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ROUTE_KINDS = ("scheduled", "cargo", "charter", "training", "vfr", "repositioning", "jumpseat")
 SOURCES = ("vamsys", "preview", "sample")
+# site.config.json "features": one switch per v2 feature that may not exist on vAMSYS yet. A switch is
+# true only once a read-back proves the feature; unknown keys are dropped.
+FEATURE_KEYS = ("glex", "ratings", "badges", "founding_pilot", "rank_transfer", "scoring", "auto_accept", "claims",
+                "policy_signed", "first_charter", "group_flight_event", "next_departures", "acars_page",
+                "remark_notam", "auto_approval", "discord")
+SCHEDULE_STATUSES = ("planned", "entered")
+_MONTH = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+# The Global 6000 is published only while features.glex is true (its model gate): until then it is
+# dropped from the fleet, every route's types and every division, in live and preview data alike.
+GLEX = "GLEX"
 
 
 # The fields build_snapshot reads from each raw collection. fetch.validate_raw checks the shape of every
@@ -154,6 +164,17 @@ def _day(value: Any) -> str | None:
         return date.fromisoformat(value.strip()).isoformat()
     except ValueError:
         return None
+
+
+def _route_moment(value: Any, *, end: bool) -> str | None:
+    """A route start or end date. A date alone (YYYY-MM-DD) starts at 00:00:00Z and ends at 23:59:59Z
+    that day; a date-time without a zone is read as UTC."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    day = _day(value)
+    if day is not None:
+        return f"{day}T23:59:59Z" if end else f"{day}T00:00:00Z"
+    return timestamp(value)
 
 
 def _lat(value: Any) -> float | None:
@@ -313,10 +334,17 @@ def _fleet(raw_fleet: list[dict[str, Any]], aircraft_by_fleet: Mapping[Any, Any]
     return fleet, codes
 
 
-def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: Mapping[int, str]) -> list[dict[str, Any]]:
+def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: Mapping[int, str], now: datetime) -> list[dict[str, Any]]:
     routes: list[dict[str, Any]] = []
+    current = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    horizon = (now + timedelta(days=365)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for item in raw_routes:
         if item.get("hidden") is True:
+            continue
+        start = _route_moment(item.get("start_date") or item.get("startDate"), end=False)
+        end = _route_moment(item.get("end_date") or item.get("endDate"), end=True)
+        # Expired routes go; so do routes that start more than a year from now.
+        if (end is not None and end < current) or (start is not None and start > horizon):
             continue
         origin = airports.icao_for(item.get("departure_id"))
         destination = airports.icao_for(item.get("arrival_id"))
@@ -341,6 +369,8 @@ def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: 
                 "departure_time": text(item.get("departure_time"), 8),
                 "types": types,
                 "days": [day for day in days if day],
+                "start": start,
+                "end": end,
             }
         )
         if len(routes) >= MAX_ROUTES:
@@ -492,18 +522,21 @@ def _recent(raw_pireps: list[dict[str, Any]], airports: _Airports, fleet_codes: 
     return recent[:MAX_RECENT]
 
 
-def _divisions(value: Any) -> list[dict[str, Any]]:
-    """Operating divisions from site.config.json; fleets are matched to them by ICAO type code."""
+def _divisions(value: Any, glex: bool = False) -> list[dict[str, Any]]:
+    """Operating divisions from site.config.json; fleets are matched to them by ICAO type code. While
+    features.glex is false the Global 6000 is left out and the plain summary is used; once it is true,
+    ``summary_glex`` (the summary that names the Global 6000) replaces it when set."""
     divisions = []
     for item in _dicts(value)[:8]:
         name = text(item.get("name"), 40)
         if not name:
             continue
-        fleets = [c for c in (code(v) for v in (item.get("fleets") or [])) if c]
+        fleets = [c for c in (code(v) for v in (item.get("fleets") or [])) if c and (glex or c != GLEX)]
+        summary = text(item.get("summary_glex"), 320) if glex else None
         divisions.append(
             {
                 "name": name,
-                "summary": text(item.get("summary"), 320),
+                "summary": summary or text(item.get("summary"), 320),
                 "base": code(item.get("base")),
                 "fleets": fleets,
             }
@@ -535,16 +568,44 @@ def _group_flight(value: Any) -> dict[str, str] | None:
     weekday = next((d for d in WEEKDAYS if d.lower() == day.strip().lower()), None)
     if weekday is None or not _UTC_TIME.match(utc.strip()):
         return None
-    flight = {"weekday": weekday, "utc": utc.strip()}
+    flight: dict[str, Any] = {"weekday": weekday, "utc": utc.strip()}
     first = _day(value.get("first"))
     if first is not None and WEEKDAYS[date.fromisoformat(first).weekday()] == weekday:
         flight["first"] = first
+    window_end = value.get("window_end_utc")
+    if isinstance(window_end, str) and _UTC_TIME.match(window_end.strip()):
+        flight["window_end_utc"] = window_end.strip()
+    # True while the founder's weekly flight is flown by automation, so the copy carries the label.
+    if value.get("automation") is True:
+        flight["automation"] = True
     return flight
 
 
-def site_settings(site: Mapping[str, Any]) -> dict[str, Any]:
+def features(value: Any) -> dict[str, bool]:
+    """The 16 known feature switches, each true only when the config says exactly true."""
+    given = value if isinstance(value, dict) else {}
+    return {key: given.get(key) is True for key in FEATURE_KEYS}
+
+
+def _bounded(value: Any, low: int, high: int) -> int | None:
+    whole = value if isinstance(value, int) and not isinstance(value, bool) else None
+    return whole if whole is not None and low <= whole <= high else None
+
+
+def _vamsys_settings(value: Any) -> dict[str, int | None]:
+    given = value if isinstance(value, dict) else {}
     return {
-        "divisions": _divisions(site.get("divisions")),
+        "booking_validity_h": _bounded(given.get("booking_validity_h"), 1, 72),
+        "pirep_reply_days": _bounded(given.get("pirep_reply_days"), 1, 30),
+    }
+
+
+def site_settings(site: Mapping[str, Any]) -> dict[str, Any]:
+    switches = features(site.get("features"))
+    status = site.get("schedule_status")
+    opened = site.get("va_opened")
+    return {
+        "divisions": _divisions(site.get("divisions"), switches["glex"]),
         "sim_aircraft": _sim_aircraft(site.get("sim_aircraft")),
         "name": text(site.get("name"), 80) or "Crossroads Executive & Charter",
         "short_name": text(site.get("short_name"), 30) or "Crossroads",
@@ -554,6 +615,11 @@ def site_settings(site: Mapping[str, Any]) -> dict[str, Any]:
         "discord_url": https_url(site.get("discord_url")),
         "contact_email": text(site.get("contact_email"), 120),
         "group_flight": _group_flight(site.get("group_flight")),
+        "features": switches,
+        # "planned" until the route file has been compared with the vAMSYS route export, then "entered".
+        "schedule_status": status if status in SCHEDULE_STATUSES else "planned",
+        "va_opened": opened.strip() if isinstance(opened, str) and _MONTH.match(opened.strip()) else None,
+        "vamsys_settings": _vamsys_settings(site.get("vamsys_settings")),
     }
 
 
@@ -569,7 +635,11 @@ def build_snapshot(
         raise ValueError(f"source must be one of {SOURCES}")
     airports = _Airports(_dicts(raw.get("airports")))
     fleet, fleet_codes = _fleet(_dicts(raw.get("fleet")), raw.get("aircraft_by_fleet") or {})
-    routes = _routes(_dicts(raw.get("routes")), airports, fleet_codes)
+    routes = _routes(_dicts(raw.get("routes")), airports, fleet_codes, now)
+    if not features(site.get("features"))["glex"]:
+        fleet = [f for f in fleet if f["code"] != GLEX]
+        for route in routes:
+            route["types"] = [t for t in route["types"] if t != GLEX]
     hubs = _hubs(_dicts(raw.get("hubs")), airports)
     automation = _Automation(site.get("automation_flights"))
     live = _live(_dicts(_data(raw.get("flight_map")) or raw.get("flight_map")), airports, site.get("show_pilot_names") is True, automation)

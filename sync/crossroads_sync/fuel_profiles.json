@@ -18,6 +18,7 @@
   "C700": {"cruise": 820, "climb": 1150, "descent": 330, "taxi": 120, "holding": 690, "reserve_minutes": 45, "vref_kt": 115},
   "GLF6": {"cruise": 1900, "climb": 2700, "descent": 750, "taxi": 250, "holding": 1600, "reserve_minutes": 45, "vref_kt": 125},
   "GA7C": {"cruise": 2050, "climb": 2900, "descent": 800, "taxi": 260, "holding": 1700, "reserve_minutes": 45, "vref_kt": 125},
+  "GLEX": {"cruise": 1700, "climb": 2800, "descent": 780, "taxi": 250, "holding": 1650, "reserve_minutes": 45, "vref_kt": 115},
   "BCS3": {"cruise": 2200, "climb": 3300, "descent": 850, "taxi": 300, "holding": 1900, "reserve_minutes": 45, "vref_kt": 130},
   "E175": {"cruise": 1750, "climb": 2600, "descent": 700, "taxi": 250, "holding": 1500, "reserve_minutes": 45, "vref_kt": 125},
   "E190": {"cruise": 2100, "climb": 3100, "descent": 820, "taxi": 280, "holding": 1800, "reserve_minutes": 45, "vref_kt": 130},

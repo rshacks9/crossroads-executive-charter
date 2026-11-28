@@ -1,4 +1,4 @@
-// Types mirror sync/crossroads_sync/snapshot.py (schema "crossroads-public/1").
+// Types mirror sync/crossroads_sync/snapshot.py (schema "crossroads-public/2"; snapshots written as schema 1 still load).
 
 export interface Division {
   name: string;
@@ -28,6 +28,24 @@ export interface Airline {
   contact_email: string | null;
   /** Missing in snapshots written before the group flight was configured. */
   group_flight?: GroupFlight | null;
+  /** Schema 2: one switch per v2 feature, true only once a vAMSYS read-back proves it. Missing means all off. */
+  features?: Partial<Record<FeatureKey, boolean>>;
+  /** Schema 2: "planned" until the route file has been compared with the vAMSYS route export. Missing means "planned". */
+  schedule_status?: "planned" | "entered";
+  /** Schema 2: the month the airline opened on vAMSYS (YYYY-MM), once read; null until then. */
+  va_opened?: string | null;
+  /** Schema 2: values read back from vAMSYS settings. */
+  vamsys_settings?: { booking_validity_h: number | null; pirep_reply_days: number | null };
+}
+
+export type FeatureKey =
+  | "glex" | "ratings" | "badges" | "founding_pilot" | "rank_transfer" | "scoring" | "auto_accept" | "claims"
+  | "policy_signed" | "first_charter" | "group_flight_event" | "next_departures" | "acars_page" | "remark_notam"
+  | "auto_approval" | "discord";
+
+/** True only when the snapshot says the feature exactly true. */
+export function hasFeature(snapshot: Pick<Snapshot, "airline">, key: FeatureKey): boolean {
+  return snapshot.airline.features?.[key] === true;
 }
 
 export interface Stats {
@@ -91,6 +109,14 @@ export interface Route {
   departure_time: string | null;
   types: string[];
   days: string[];
+  /** ISO date-times (schema 2). A route with an end date is dated (a seasonal special or a charter): it is never counted in "N routes". */
+  start?: string | null;
+  end?: string | null;
+}
+
+/** Routes with no end date: the ones every count on the site counts (dated specials never inflate "N routes"). */
+export function undatedRoutes<T extends Pick<Route, "end">>(routes: readonly T[]): T[] {
+  return routes.filter((r) => !r.end);
 }
 
 export interface Hub {
@@ -150,10 +176,14 @@ export interface Airport {
 }
 
 export interface Snapshot {
-  schema: "crossroads-public/1";
+  /** Schema 2 adds features, schedule_status, va_opened, vamsys_settings, route dates and fallback_since; 1 is still read. */
+  schema: "crossroads-public/1" | "crossroads-public/2";
   source: "vamsys" | "preview" | "sample";
   generated_at: string;
+  /** "vamsys" in this list means the whole live API failed and the preview is shown. */
   unavailable: string[];
+  /** Schema 2: when the current run of live-sync fallbacks started; null on a fresh live run or a plain preview. */
+  fallback_since?: string | null;
   airline: Airline;
   stats: { all_time: Stats | null; last_30_days: Stats | null };
   live: LiveFlight[];
@@ -172,7 +202,7 @@ export function isSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
   return (
-    v.schema === "crossroads-public/1" &&
+    (v.schema === "crossroads-public/1" || v.schema === "crossroads-public/2") &&
     (v.source === "vamsys" || v.source === "preview" || v.source === "sample") &&
     typeof v.generated_at === "string" &&
     typeof v.airline === "object" && v.airline !== null &&
@@ -338,12 +368,14 @@ export interface NetworkFacts {
 
 export function networkFacts(snapshot: Pick<Snapshot, "fleet" | "routes" | "airports" | "hubs">): NetworkFacts {
   const bases = new Set(snapshot.hubs.flatMap((h) => h.airports));
-  const served = new Set(snapshot.routes.flatMap((r) => [r.from, r.to]));
+  // Counts count routes with no end date: dated specials and charters never inflate them.
+  const routes = undatedRoutes(snapshot.routes);
+  const served = new Set(routes.flatMap((r) => [r.from, r.to]));
   const destinations = [...served].filter((icao) => !bases.has(icao));
   const countries = new Set([...served].map((icao) => snapshot.airports[icao]?.country).filter(Boolean));
   return {
     aircraftTypes: snapshot.fleet.length,
-    routes: snapshot.routes.length,
+    routes: routes.length,
     destinations: destinations.length,
     countries: countries.size,
   };

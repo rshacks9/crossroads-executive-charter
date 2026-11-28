@@ -214,24 +214,13 @@ class AutomationTests(unittest.TestCase):
         for leaked in ("automation_flights", "pirep_id", "booking_id", "bookingId", "987654", "4875999", "private-note"):
             self.assertNotIn(leaked, dumped)
 
-    def test_the_config_lists_the_three_setup_test_flights_by_booking(self):
+    def test_automation_entries_have_positive_ids(self):
+        # Shape only: real v2 automation flights are added before take-off (README); v1 entries are gone.
         config = json.loads((Path(__file__).parents[2] / "site.config.json").read_text(encoding="utf-8"))
-        setup = {4875826: "CRX115", 4875854: "CRX116", 4875919: "CRX121"}
-        entries = config["automation_flights"]
-        self.assertLessEqual(set(setup), {e.get("booking_id") for e in entries})
         whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v > 0
-        for entry in entries:
+        for entry in config["automation_flights"]:
             with self.subTest(entry=entry):
                 self.assertTrue(whole(entry.get("booking_id")) or whole(entry.get("pirep_id")))
-        pireps = [
-            {"id": n, "status": "accepted", "callsign": callsign, "booking_id": booking, "departure_airport_id": 4, "arrival_airport_id": 2, "landing_time": f"2026-11-11T0{n}:00:00Z", "flight_length": 2500}
-            for n, (booking, callsign) in enumerate(sorted(setup.items()), start=1)
-        ]
-        # Someone else's CRX115 from another booking, the same day, stays unlabelled.
-        pireps.append({**pireps[0], "id": 9, "booking_id": 4879999, "landing_time": "2026-11-11T09:00:00Z"})
-        recent = build(raw={**SAMPLE, "pireps": pireps}, site=config)["recent_flights"]
-        self.assertEqual(sorted(r["callsign"] for r in recent if r["automation"]), ["CRX115", "CRX116", "CRX121"])
-        self.assertEqual(len(recent), 4)
 
 
 class GroupFlightTests(unittest.TestCase):
@@ -313,6 +302,75 @@ class HelperTests(unittest.TestCase):
         self.assertTrue(cut.endswith("…"))
         self.assertLessEqual(len(cut), 320)
         self.assertIn(too_long[len(cut) - 1], " ,")
+
+
+class V2SettingsTests(unittest.TestCase):
+    CONFIG = json.loads((Path(__file__).parents[2] / "site.config.json").read_text(encoding="utf-8"))
+
+    def test_features_keep_only_the_known_keys_and_only_exact_true(self):
+        features = build(site={**SITE, "features": {"glex": True, "badges": "yes", "made_up": True, "scoring": 1}})["airline"]["features"]
+        self.assertEqual(len(features), 16)
+        self.assertNotIn("made_up", features)
+        self.assertEqual([k for k, v in features.items() if v], ["glex"])
+        self.assertEqual(set(build()["airline"]["features"].values()), {False})
+        self.assertEqual(set(self.CONFIG["features"]), set(features))
+
+    def test_schedule_status_va_opened_and_vamsys_settings_are_validated(self):
+        airline = build(site={**SITE, "schedule_status": "entered", "va_opened": "2026-11",
+                              "vamsys_settings": {"booking_validity_h": 16, "pirep_reply_days": 7}})["airline"]
+        self.assertEqual((airline["schedule_status"], airline["va_opened"]), ("entered", "2026-11"))
+        self.assertEqual(airline["vamsys_settings"], {"booking_validity_h": 16, "pirep_reply_days": 7})
+        odd = build(site={**SITE, "schedule_status": "live", "va_opened": "2026-13",
+                          "vamsys_settings": {"booking_validity_h": 0, "pirep_reply_days": True}})["airline"]
+        self.assertEqual((odd["schedule_status"], odd["va_opened"]), ("planned", None))
+        self.assertEqual(odd["vamsys_settings"], {"booking_validity_h": None, "pirep_reply_days": None})
+        self.assertEqual(build()["airline"]["schedule_status"], "planned")
+
+    def test_operator_settings_never_reach_the_snapshot(self):
+        dumped = json.dumps(build(site=self.CONFIG))
+        for key in ("live_gate", "last_good", "route_ratio", "automation_flights", "summary_glex", "show_pilot_names"):
+            self.assertNotIn(key, dumped)
+
+    def test_group_flight_window_and_automation(self):
+        flight = {"weekday": "Sunday", "utc": "20:00", "window_end_utc": "21:30", "automation": True}
+        self.assertEqual(build(site={**SITE, "group_flight": flight})["airline"]["group_flight"], flight)
+        odd = {**flight, "window_end_utc": "9pm", "automation": "yes"}
+        self.assertEqual(build(site={**SITE, "group_flight": odd})["airline"]["group_flight"], {"weekday": "Sunday", "utc": "20:00"})
+
+    def test_the_global_6000_is_published_only_under_its_flag(self):
+        raw = copy.deepcopy(SAMPLE)
+        first = raw["fleet"][0]
+        raw["fleet"].append({**first, "id": 990, "code": "GLEX", "name": "Bombardier Global 6000"})
+        raw["routes"][0]["fleet_ids"] = list(raw["routes"][0]["fleet_ids"]) + [990]
+        site = {**SITE, "divisions": [{"name": "Executive", "summary": "Plain.", "summary_glex": "With the Global 6000.", "fleets": ["C25C", "GLEX"]}]}
+        off = build(raw=raw, site=site)
+        self.assertNotIn("GLEX", json.dumps(off))
+        self.assertNotIn("Global 6000", json.dumps(off))
+        self.assertEqual(off["airline"]["divisions"][0]["summary"], "Plain.")
+        on = build(raw=raw, site={**site, "features": {"glex": True}})
+        self.assertIn("GLEX", [f["code"] for f in on["fleet"]])
+        self.assertIn("GLEX", [t for r in on["routes"] for t in r["types"]])
+        self.assertEqual(on["airline"]["divisions"][0], {"name": "Executive", "summary": "With the Global 6000.", "base": None, "fleets": ["C25C", "GLEX"]})
+
+    def test_route_dates(self):
+        raw = copy.deepcopy(SAMPLE)
+        base = raw["routes"][0]
+        raw["routes"] = [
+            {**base, "callsign": "OPEN"},
+            {**base, "callsign": "TODAY", "end_date": "2026-11-10"},
+            {**base, "callsign": "GONE", "end_date": "2026-11-09"},
+            {**base, "callsign": "LATER", "start_date": "2026-12-01", "endDate": "2027-01-01 12:00:00"},
+            {**base, "callsign": "FAR", "start_date": "2028-01-01"},
+        ]
+        routes = {r["callsign"]: r for r in build(raw=raw)["routes"]}
+        self.assertEqual(sorted(routes), ["LATER", "OPEN", "TODAY"])
+        self.assertEqual((routes["OPEN"]["start"], routes["OPEN"]["end"]), (None, None))
+        self.assertEqual(routes["TODAY"]["end"], "2026-11-10T23:59:59Z")
+        self.assertEqual((routes["LATER"]["start"], routes["LATER"]["end"]), ("2026-12-01T00:00:00Z", "2027-01-01T12:00:00Z"))
+
+    def test_schema_version(self):
+        self.assertEqual(SCHEMA, "crossroads-public/2")
+        self.assertIsNone(build()["fallback_since"])
 
 
 if __name__ == "__main__":
