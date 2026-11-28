@@ -168,9 +168,12 @@ and the run summary.
   they are open or open within `lookahead_h` hours, with their public remark only.
 - If vAMSYS fails, answers oddly or looks half-built, the deploy retries once, then republishes the
   last good live snapshot (under six hours old) or the schedule preview, and logs a warning; it never
-  fails on vAMSYS. A bug in our own code still fails the run, and the last deployed site stays up.
+  fails on vAMSYS. A bug in our own code still fails the run, and the last deployed site stays up; the
+  log names the error's class only, never its message, which could echo data from vAMSYS.
   Optional sections (stats, live map, events, recent flights) are hidden and flagged if their call
   fails.
+- Only `main` deploys. A manual "Run workflow" of the deploy workflow on another branch builds and
+  tests it, and skips the deploy job.
 
 ## Not yet verified against a live vAMSYS airline
 
