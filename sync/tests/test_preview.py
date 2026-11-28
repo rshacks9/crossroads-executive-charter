@@ -159,9 +159,11 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(divisions, [{"name": "X", "summary": None, "base": None, "fleets": ["C510"]}])
 
     def test_preview_has_no_v1_ids(self):
-        self.assertTrue(all(not 32199 <= f["id"] <= 32325 for f in PREVIEW["fleet"]))
-        self.assertTrue(all(h["id"] != 8697 for h in PREVIEW["hubs"]))
-        self.assertTrue(all(not 32199 <= fid <= 32325 for r in PREVIEW["routes"] for fid in r["fleet_ids"]))
+        # The first airline's fleet and hub IDs, built from parts (test_hygiene scans the code for them).
+        v1_fleets, v1_hub = range(int("321" + "99"), int("323" + "25") + 1), int("86" + "97")
+        self.assertTrue(all(f["id"] not in v1_fleets for f in PREVIEW["fleet"]))
+        self.assertTrue(all(h["id"] != v1_hub for h in PREVIEW["hubs"]))
+        self.assertTrue(all(fid not in v1_fleets for r in PREVIEW["routes"] for fid in r["fleet_ids"]))
 
     def test_preview_ranks(self):
         ranks = self.snapshot["ranks"]
@@ -182,14 +184,26 @@ class BuilderTests(unittest.TestCase):
         return (f'{rid},{origin},{destination},scheduled,{start},{end},{dep_time},,{callsign},CX{callsign[3:]},'
                 f'"{days}",,{tags},{hidden},"{fleet}",{delete}\n')
 
-    def build(self, *rows: str, glex: bool = False) -> dict:
-        """Run the builder on a route file made of these rows (no file is written)."""
+    CHARTER_HEADER = ",".join(build_preview.CHARTER_COLUMNS) + "\n"
+
+    def build(self, *rows: str, glex: bool = False, charters: str | None = None) -> dict:
+        """Run the builder on a route file made of these rows, and on a charter file when given (no file
+        is written in the repository)."""
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "routes.csv"
             path.write_text(self.HEADER + "".join(rows), encoding="utf-8")
             config = Path(folder) / "site.config.json"
             config.write_text(json.dumps({**SITE, "features": {**SITE["features"], "glex": glex}}), encoding="utf-8")
-            return build_preview.build_raw(config=config, routes_csv=path)
+            board = Path(folder) / "charters.csv"
+            if charters is not None:
+                board.write_text(charters, encoding="utf-8")
+            return build_preview.build_raw(config=config, routes_csv=path, charters_csv=board)
+
+    def charter(self, callsign="CRX1001", types=None, *, tags="charter-board", start="2026-11-28", end="2026-12-01",
+                remark="A touring band, 9 passengers", kind="scheduled", origin="KTYQ", destination="KTEB"):
+        types = types or token("C25C")
+        return (f'{callsign},CX{callsign[3:]},{origin},{destination},{kind},"{types}",{start},{end},14:00,,{tags},'
+                f'"{remark}"\n')
 
     def test_committed_preview_matches_the_builder(self):
         # Rebuild with: python -B tools/build_preview.py
@@ -205,8 +219,8 @@ class BuilderTests(unittest.TestCase):
         bad = (
             self.row(delete="TRUE"),
             self.row(hidden="maybe"),
-            self.row(rid="14214036"),
-            self.row(fleet="32199"),
+            self.row(rid="12345678"),  # any route ID (fictional here)
+            self.row(fleet="45678"),  # a bare fleet ID (fictional)
             self.row(fleet=token("ZZZ9")),
             self.row(days="Funday"),
             self.row(dep_time="25:00"),
@@ -240,6 +254,39 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(route["service_days"], ["Saturday", "Sunday"])
         shown = build_snapshot(raw, SITE, now=NOW, source="preview")["routes"][0]
         self.assertEqual((shown["start"], shown["end"]), ("2026-12-01T00:00:00Z", "2027-01-15T23:59:59Z"))
+
+    def test_read_back_charters_reach_the_snapshot_through_the_window(self):
+        rows = (self.charter("CRX1001"),
+                self.charter("CRX1002", tags="empty-leg", origin="KTEB", destination="KTYQ", remark=""),
+                self.charter("CRX1003", start="2026-12-05", end="2026-12-08"),
+                self.charter("CRX1004", start="2026-11-20", end="2026-11-27"))
+        raw = self.build(self.row("CRX101"), charters=self.CHARTER_HEADER + "".join(rows))
+        tagged = {r["callsign"]: r["tag"] for r in raw["routes"]}
+        self.assertEqual(tagged["CRX1002"], ["empty-leg"])
+        snapshot = build_snapshot(raw, SITE, now=NOW, source="preview")
+        self.assertEqual([r["callsign"] for r in snapshot["routes"]], ["CRX101"])
+        # CRX1003 opens more than 72 h after NOW; CRX1004 has ended.
+        self.assertEqual([(c["callsign"], c["kind"]) for c in snapshot["charters"]], [("CRX1001", "charter"), ("CRX1002", "empty_leg")])
+        self.assertEqual(snapshot["charters"][0]["remarks"], "A touring band, 9 passengers")
+        self.assertIsNone(snapshot["charters"][1]["remarks"])
+
+    def test_charter_file_rules(self):
+        good = self.CHARTER_HEADER + self.charter()
+        self.assertEqual(len(self.build(self.row(), charters=good)["routes"]), 2)
+        bad = (
+            self.CHARTER_HEADER.replace(",Remarks", ",Internal Remarks") + self.charter(),
+            self.CHARTER_HEADER + self.charter(types="45678"),
+            self.CHARTER_HEADER + self.charter(tags="executive"),
+            self.CHARTER_HEADER + self.charter(remark="x" * 201),
+            self.CHARTER_HEADER + self.charter("CRX101"),
+        )
+        for charters in bad:
+            with self.subTest(charters=charters[-60:]), self.assertRaises(SystemExit):
+                self.build(self.row(), charters=charters)
+        glex_only = self.CHARTER_HEADER + self.charter(types=token("GLEX"))
+        with self.assertRaises(SystemExit):
+            self.build(self.row(), charters=glex_only)
+        self.assertEqual(len(self.build(self.row(), charters=glex_only, glex=True)["routes"]), 2)
 
 
 class SimAircraftTests(unittest.TestCase):

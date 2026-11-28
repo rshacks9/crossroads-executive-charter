@@ -62,7 +62,8 @@ simulation only.
 ```bash
 cd sync
 python -B -m unittest discover -s tests -t .
-python -B -m crossroads_sync --sample --config ../site.config.json --output ../site/public/data/snapshot.json
+python -B tools/build_preview.py
+CROSSROADS_NO_WEATHER=1 python -B -m crossroads_sync --preview --config ../site.config.json --output ../site/public/data/snapshot.json
 
 cd ../site
 npm install
@@ -70,9 +71,12 @@ npm test
 npm run dev        # http://localhost:5180
 ```
 
-Live data locally: set `VAMSYS_CLIENT_ID` and `VAMSYS_CLIENT_SECRET` in your shell (never in a file
-here), then run the same command without `--sample`. Re-run the `--sample` command before
-committing, so the committed snapshot stays fictional.
+`tools/build_preview.py` rebuilds the schedule preview from `vamsys-data/v2/routes-v2.csv` (and
+`charters-v2.csv` once it exists); the second command writes the committed snapshot from it. Use
+`--sample` instead of `--preview` for fictional test data with flights and statistics. Live data
+locally: set `VAMSYS_CLIENT_ID` and `VAMSYS_CLIENT_SECRET` in your shell (never in a file here), then
+run the command without `--preview`. Re-run the `--preview` command before committing, so the
+committed snapshot is the preview.
 
 ## Screenshots and page checks
 
@@ -94,44 +98,58 @@ and the run summary.
 
 ## Go live (one-time)
 
-1. **vAMSYS client.** In Orwell: Settings → API → API v3 → New Client, grant type *Client
-   Credentials*, scope `ops:read` only.
+1. **vAMSYS client.** On the **new** airline, once its subscription is active (a trial airline has no
+   API access): Orwell → Settings → API → API v3 → New Client, grant type *Client Credentials*, scope
+   `ops:read` only. Any client of the first airline no longer works.
 2. **Repository.** Push this folder to its own GitHub repository. A public repo gets unlimited free
    Actions minutes. A private one gets 2,000 free minutes a month, which runs every 20 min would
    exceed, so change the cron to hourly (`7 * * * *`) there.
-3. **Secrets.** Repository → Settings → Secrets and variables → Actions: add `VAMSYS_CLIENT_ID` and
-   `VAMSYS_CLIENT_SECRET`.
+3. **Secrets.** Repository → Settings → Secrets and variables → Actions → **Secrets** tab: add
+   `VAMSYS_CLIENT_ID` and `VAMSYS_CLIENT_SECRET`, `OWNER_PILOTS` (the founder's own pilot ID on the
+   new airline, and optionally the username vAMSYS uses for him, comma-separated) and, once a pilot
+   asks to be listed on the leaderboard, `LEADERBOARD_OPT_IN` (pilot IDs, comma-separated). Never
+   store these as variables: variables are printed in the public run log. A secret cannot be read
+   back, so keep the current lists somewhere private and re-enter a whole list to change it. After
+   editing either secret, run the workflow by hand (Actions → Sync vAMSYS and deploy site → Run
+   workflow): an edit alone starts no run. Without `OWNER_PILOTS`, live mode shows no flights and no
+   statistics.
+   Live mode then runs only when the repository **variable** `LIVE_SYNC` is `1` (Variables tab). Set
+   it only after the airline in Orwell has been read back and matches the published schedule; until
+   then the site shows the schedule preview whatever secrets exist.
 4. **Pages.** Repository → Settings → Pages → Source: *GitHub Actions*. Run the workflow once from the
    Actions tab. Add a custom domain there if you have one.
 5. **Links.** Fill `pilot_login_url` and `discord_url` in `site.config.json` (https only).
    `discord_url` stays `null` until the Crossroads Discord exists: while it is null nothing about
    Discord shows, and once it holds the invite link a "Join the Discord" link appears on the Fly with
    us page and in the footer.
-   `join_url` says whether pilot registration is open. Set it to `https://vamsys.io/register/crossroads`
-   once that page shows the vAMSYS sign-up form; every "Register on vAMSYS" button and the footer link
-   then go straight to it. While it is unset the join buttons read "How to join" and open the Fly with
-   us page (`#/pilots`), which says registration isn't open yet. On 2026-11-12 the register page
-   redirected to the vAMSYS sign-in page, so `join_url` stays unset until that changes.
-6. **Group flight.** `group_flight` holds the weekly group flight's weekday and UTC start time
-   (`{"weekday": "Sunday", "utc": "20:00"}`) and, once it is decided, the date of the first one
-   (`"first": "2026-11-22"`, a date on that weekday; a date on another weekday is ignored). The News
-   page shows it under its own heading, above the vAMSYS events, in UTC and Indianapolis time (15:00
-   in winter, 16:00 in summer). Until the first one has started it is in the future tense: it starts
-   once registration opens while `join_url` is unset, "soon" once `join_url` is set, and on the
-   first date once that is set; after that, the founder flies it every week. Remove the entry to
-   show no group flight.
+   `pilot_login_url` stays `null` until the new airline's login link (`https://vamsys.io/login/<slug>`,
+   the "login/register link modifier" in Orwell → Pilot Registration) has been read back; while it is
+   null, the login and rules links are hidden.
+   `join_url` says whether pilot registration is open. Set it to `https://vamsys.io/register/<slug>`
+   only once that page shows the vAMSYS sign-up form in a private window; every "Register on vAMSYS"
+   button and the footer link then go straight to it. While it is unset the join buttons read "How to
+   join" and open the Fly with us page (`#/pilots`, also `#/join`), which says registration isn't
+   open yet.
+6. **Group flight.** `group_flight` holds the weekly group flight's weekday, UTC start time and window
+   end (`{"weekday": "Sunday", "utc": "20:00", "window_end_utc": "21:30"}`) and, once the first
+   Sunday event exists in vAMSYS, the date of the first one (`"first": "YYYY-MM-DD"`, a date on that
+   weekday; a date on another weekday is ignored). `"automation": true` marks it as flown by the
+   founder's automation, so the copy carries the label. The News page shows it under its own
+   heading, above the vAMSYS events, in UTC and Indianapolis time (15:00 in winter, 16:00 in summer).
+   Remove the entry to show no group flight.
 7. **Flights flown by automation.** `automation_flights` lists the founder's own flights that his
-   automation tools flew while he monitored them, by vAMSYS record: `{"booking_id": 4875826}` for the
-   booking the flight was flown from, `{"pirep_id": 1234567}` for its PIREP, or both in one entry.
+   automation tools flew while he monitored them, by vAMSYS record: `{"booking_id": 1234567}` (a
+   fictional example) for the booking the flight was flown from, `{"pirep_id": 7654321}` for its PIREP,
+   or both in one entry.
    A booking id labels the flight on the live board while it is in the air and its PIREP in the
    latest flights; vAMSYS can leave a PIREP's booking empty, so add the `pirep_id` as well once the
    PIREP is filed. For the label to show in the air, push the entry to `main` before take-off.
    Callsigns and dates are never matched, because every pilot who flies a route uses its callsign;
    an entry with only those labels nothing. `note` is free text for people reading the list. Every
    listed flight carries a "Flown by automation" label, and the Live page always says that some of
-   the founder's own flights are flown this way. The three setup test flights are listed by
-   booking. The snapshot gets only a yes or no per flight, but this file is in the public
-   repository, so every id and note in it is public.
+   the founder's own flights are flown this way. The list starts empty on the new airline. The
+   snapshot gets only a yes or no per flight, but this file is in the public repository, so every
+   id and note in it is public.
 
 ## Privacy and safety
 
@@ -141,9 +159,18 @@ and the run summary.
   on only if your pilots have agreed to it.
 - Hidden fleets, hidden aircraft and hidden routes stay hidden. Only accepted PIREPs appear.
 - Rich text from vAMSYS is reduced to plain text, and only `https://` image/link URLs are kept.
-- If a required call (fleet, airports, routes, hubs, ranks) fails, the job fails and the last good
-  site stays up. Optional sections (stats, live map, events, recent flights) are hidden and flagged
-  if their call fails.
+- The founder's own flights stay off the live board and the latest flights unless they are listed
+  under `automation_flights` (then they carry the label), a flight without a pilot identity counts
+  as his, and vAMSYS flight statistics appear only while other pilots' accepted PIREPs in the last
+  30 days outnumber his. The leaderboard appears only with at least three other active pilots, and
+  names a pilot only by pilot ID, only if the ID is in `LEADERBOARD_OPT_IN`.
+- Charter-board routes (tags in `charter_board.tags`) are listed apart from the schedule, only while
+  they are open or open within `lookahead_h` hours, with their public remark only.
+- If vAMSYS fails, answers oddly or looks half-built, the deploy retries once, then republishes the
+  last good live snapshot (under six hours old) or the schedule preview, and logs a warning; it never
+  fails on vAMSYS. A bug in our own code still fails the run, and the last deployed site stays up.
+  Optional sections (stats, live map, events, recent flights) are hidden and flagged if their call
+  fails.
 
 ## Not yet verified against a live vAMSYS airline
 

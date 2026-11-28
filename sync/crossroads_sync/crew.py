@@ -186,6 +186,9 @@ def _approach_card(runway: Mapping[str, Any], wind: Mapping[str, Any] | None, vr
 # --------------------------------------------------------------------------- builder
 
 
+CAPACITY_WARNING = "This plan needs more fuel than the tanks hold; check SimBrief and consider a stop."
+
+
 def build_crew(
     snapshot: Mapping[str, Any],
     *,
@@ -241,6 +244,11 @@ def build_crew(
                 "reserve_kg": reserve_kg,
                 "total_kg": trip_kg + contingency_kg + reserve_kg,
             }
+            # A profile's optional max_fuel (kg) is filled only from the add-on's documentation or the fleet's
+            # SimBrief fuel cap as read back from vAMSYS, never from memory; null or absent means unknown.
+            capacity = raw.get("max_fuel")
+            if isinstance(capacity, (int, float)) and not isinstance(capacity, bool) and 0 < capacity < per_type[code]["total_kg"]:
+                per_type[code]["warning"] = CAPACITY_WARNING
             arrival = route.get("to")
             if arrival in preferred_runway and code not in approaches.get(arrival, {}):
                 wind = (airports[arrival]["metar"] or {}).get("wind")

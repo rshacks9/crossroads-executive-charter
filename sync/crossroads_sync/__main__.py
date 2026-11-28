@@ -7,6 +7,11 @@
 Live mode reads VAMSYS_CLIENT_ID and VAMSYS_CLIENT_SECRET from the environment (VAMSYS_BASE_URL is
 optional). Output is printed as counts only: no names, URLs, tokens or response bodies.
 
+Live mode also reads CROSSROADS_OWNER_PILOTS (the founder's own identities) and
+CROSSROADS_LEADERBOARD_OPT_IN (pilot IDs that asked to be listed), both comma-separated and both from
+repository secrets. In GitHub Actions each token is masked first. Without the owner list, live
+activity and statistics stay off the site (fail closed).
+
 With --fallback-preview, live mode never fails the deploy because of vAMSYS. If vAMSYS errors, answers
 with a payload our code does not read, or returns an airline that looks half-built, the sync retries
 once (only for timeouts, connection errors, HTTP 429 and 5xx), then republishes the last good live
@@ -28,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import SCHEMA
-from .snapshot import SnapshotInvalid, build_snapshot, timestamp, validate_snapshot
+from .snapshot import People, SnapshotInvalid, build_snapshot, pilot_id_pattern, timestamp, validate_snapshot
 
 SAMPLE_RAW = Path(__file__).with_name("sample_raw.json")
 PREVIEW_RAW = Path(__file__).with_name("preview_raw.json")
@@ -97,13 +102,29 @@ def live_gap(snapshot: dict[str, Any], site: dict[str, Any], expected: dict[str,
     return None
 
 
-def live_attempt(site: dict[str, Any], now: datetime, expected: dict[str, Any]) -> dict[str, Any]:
+def people_from_env(env: dict[str, str], site: dict[str, Any]) -> People:
+    """The owner and opt-in lists from the environment (repository secrets in the deploy workflow). In
+    GitHub Actions every token is masked before anything else is printed: masking the whole secret
+    does not mask one token of it. Opt-in tokens that are not pilot IDs are discarded."""
+    def tokens(name: str) -> list[str]:
+        return [t.strip().upper() for t in env.get(name, "").split(",") if t.strip()]
+
+    owner, opt_in = tokens("CROSSROADS_OWNER_PILOTS"), tokens("CROSSROADS_LEADERBOARD_OPT_IN")
+    if env.get("GITHUB_ACTIONS") == "true":
+        for token in owner + opt_in:
+            print(f"::add-mask::{token}", flush=True)
+    pattern = pilot_id_pattern(site)
+    return People(owner, [t for t in opt_in if pattern is not None and pattern.match(t)])
+
+
+def live_attempt(site: dict[str, Any], now: datetime, expected: dict[str, Any], people: People | None = None) -> dict[str, Any]:
+    people = people if people is not None else People()
     raw, unavailable = run_live(site, now)  # fetch_raw checks the payload shape before it returns
-    snapshot = build_snapshot(raw, site, now=now, source="vamsys", unavailable=unavailable)
+    snapshot = build_snapshot(raw, site, now=now, source="vamsys", unavailable=unavailable, people=people)
     problem = live_gap(snapshot, site, expected)
     if problem:
         raise IncompleteLive(problem)
-    validate_snapshot(snapshot)
+    validate_snapshot(snapshot, site, people)
     return snapshot
 
 
@@ -138,7 +159,7 @@ def fetch_deployed(site: dict[str, Any]) -> dict[str, Any] | None:
     return document if isinstance(document, dict) else None
 
 
-def last_good(deployed: dict[str, Any] | None, site: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+def last_good(deployed: dict[str, Any] | None, site: dict[str, Any], now: datetime, people: People | None = None) -> dict[str, Any] | None:
     """The deployed snapshot, if it is fresh live data: same schema, ``source: "vamsys"``, generated
     within ``last_good.max_age_h`` hours and still valid. ``generated_at`` is kept, so the site's stale
     banner tells visitors how old it is, and a chain of reuses ages out to the preview."""
@@ -154,11 +175,33 @@ def last_good(deployed: dict[str, Any] | None, site: dict[str, Any], now: dateti
     age = now - datetime.strptime(generated, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     if age < timedelta(0) or age > timedelta(hours=float(max_age)):
         return None
+    reused = dict(deployed)
+    if people is not None:
+        reused["leaderboard"] = _reapply_opt_in(deployed.get("leaderboard"), people)
     try:
-        validate_snapshot(deployed)
+        validate_snapshot(reused, site, people)
     except SnapshotInvalid:
         return None
-    return dict(deployed)
+    return reused
+
+
+def _reapply_opt_in(board: Any, people: People) -> Any:
+    """Today's opt-in list on an older leaderboard: a pilot who asked to be removed is moved into the
+    "others" line (or left out, while that line would cover fewer than two pilots)."""
+    if not isinstance(board, dict) or not isinstance(board.get("rows"), list):
+        return board
+    keep = [r for r in board["rows"] if isinstance(r, dict) and str(r.get("pilot", "")).upper() in people.opt_in]
+    gone = [r for r in board["rows"] if r not in keep and isinstance(r, dict)]
+    others = board.get("others") if isinstance(board.get("others"), dict) else None
+    if gone and others is None and len(gone) >= 2:
+        others = {"pilots": 0, "flights": 0, "hours": 0.0}
+    if gone and others is not None:
+        others = {
+            "pilots": int(others.get("pilots") or 0) + len(gone),
+            "flights": int(others.get("flights") or 0) + sum(int(r.get("flights") or 0) for r in gone),
+            "hours": round(float(others.get("hours") or 0) + sum(float(r.get("hours") or 0) for r in gone), 1),
+        }
+    return {**board, "rows": keep, "others": others}
 
 
 def previous_fallback_since(deployed: dict[str, Any] | None) -> str | None:
@@ -197,17 +240,20 @@ def main(argv: list[str] | None = None) -> int:
         # Only vAMSYS problems fall back. Anything else (TypeError, KeyError, ...) is a bug in our code:
         # the run fails, nothing deploys, and the previous site stays up.
         fallback_errors = (VamsysError, PayloadShapeError, IncompleteLive, SnapshotInvalid)
+        people = people_from_env(dict(os.environ), site)  # masks every token before anything is printed
+        if not people.owner:
+            print("::warning::owner filter not configured; activity hidden", file=sys.stderr)
         preview_raw = json.loads(PREVIEW_RAW.read_text(encoding="utf-8"))
         expected = build_snapshot(preview_raw, site, now=now, source="preview")
         error: BaseException | None = None
         try:
-            snapshot = live_attempt(site, now, expected)
+            snapshot = live_attempt(site, now, expected, people)
         except fallback_errors as first:
             error = first
             if retryable(first):
                 time.sleep(RETRY_DELAY_S)
                 try:
-                    snapshot, error = live_attempt(site, now, expected), None
+                    snapshot, error = live_attempt(site, now, expected, people), None
                 except fallback_errors as second:
                     error = second
         if error is not None:
@@ -216,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.fallback_preview:
                 return 2
             deployed = fetch_deployed(site)
-            reused = last_good(deployed, site, now)
+            reused = last_good(deployed, site, now, people)
             if reused is not None:
                 print("::warning::live vAMSYS sync unavailable; republishing the last good live snapshot", file=sys.stderr)
                 snapshot, published = reused, "last_good"
@@ -237,12 +283,14 @@ def main(argv: list[str] | None = None) -> int:
         crew_status = write_crew(snapshot, args.output.with_name("crew.json"), now)
 
     print(
-        "status=ok source={source} live={live} fleet={fleet} routes={routes} hubs={hubs} "
-        "events={events} recent={recent} unavailable={unavailable}".format(
+        "status=ok source={source} live={live} fleet={fleet} routes={routes} charters={charters} hubs={hubs} "
+        "events={events} recent={recent} gates={gates} unavailable={unavailable}".format(
             source=published,
             live=len(snapshot["live"]),
             fleet=len(snapshot["fleet"]),
             routes=len(snapshot["routes"]),
+            charters=len(snapshot.get("charters") or []),
+            gates=("stats" if (snapshot.get("gates") or {}).get("stats") else "-") + ("leaderboard" if (snapshot.get("gates") or {}).get("leaderboard") else "-"),
             hubs=len(snapshot["hubs"]),
             events=len(snapshot["events"]),
             recent=len(snapshot["recent_flights"]),

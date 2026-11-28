@@ -17,9 +17,10 @@ OPTIONAL = ("stats_all_time", "stats_30_days", "flight_map", "events", "pireps")
 MAX_FLEETS_FOR_AIRCRAFT = 80
 
 # The shape of every field snapshot.py reads from a raw collection (snapshot.RAW_FIELDS). "id" must be a
-# whole number; "list" and "dict" must be that JSON type; "scalar" is a string, number, boolean or null.
+# whole number; "list" and "dict" must be that JSON type; "scalar" is a string, number, boolean or null;
+# "dict-or-scalar" is either (a field whose vAMSYS shape is not yet confirmed).
 # Any field may be missing or null except the identity fields in IDENTITY.
-S, L, D = "scalar", "list", "dict"
+S, L, D, DS = "scalar", "list", "dict", "dict-or-scalar"
 FIELD_SHAPES: dict[str, dict[str, str]] = {
     "airports": {"id": "id", "icao": S, "iata": S, "name": S, "country": D, "latitude": S, "longitude": S, "base": S},
     "fleet": {"id": "id", "code": S, "hide_in_phoenix": S, "type": S, "name": S, "max_pax": S, "max_cargo": S,
@@ -27,17 +28,17 @@ FIELD_SHAPES: dict[str, dict[str, str]] = {
     "aircraft": {"registration": S, "hide_in_phoenix": S},
     "routes": {"hidden": S, "departure_id": S, "arrival_id": S, "fleet_ids": L, "service_days": L, "tag": L,
                "type": S, "flight_number": S, "callsign": S, "flight_distance": S, "flight_length": S,
-               "departure_time": S, "start_date": S, "end_date": S, "startDate": S, "endDate": S},
+               "departure_time": S, "start_date": S, "end_date": S, "startDate": S, "endDate": S, "remarks": S},
     "hubs": {"order": S, "name": S, "airport_ids": L, "default": S, "pilots_count": S},
     "ranks": {"level": S, "name": S, "abbreviation": S, "honorary_rank": S, "hours": S, "pireps": S, "points": S,
               "description": S, "image": S, "regular_pilots_count": S},
     "events": {"name": S, "start": S, "end": S, "tags": L, "subtype": S, "type": S, "description": S, "image": S,
                "registration_required": S, "registration_count": S, "points": S},
     "flight_map": {"departureAirport": D, "arrivalAirport": D, "booking": D, "aircraft": D, "progress": D,
-                   "pilot": D, "bookingId": S},
+                   "pilot": D, "bookingId": S, "pilot_id": S},
     "pireps": {"id": S, "status": S, "departure_airport_id": S, "arrival_airport_id": S, "flight_length": S,
                "landing_time": S, "on_blocks_time": S, "callsign": S, "flight_number": S, "fleet_id": S,
-               "landing_rate": S, "booking_id": S},
+               "landing_rate": S, "booking_id": S, "pilot_id": S, "pilot": DS},
 }
 IDENTITY = {"airports": ("id",), "fleet": ("id",)}
 
@@ -55,6 +56,8 @@ def _shape_ok(value: Any, shape: str) -> bool:
         return isinstance(value, list)
     if shape == D:
         return isinstance(value, dict)
+    if shape == DS:
+        return isinstance(value, (dict, str, int, float, bool))
     return isinstance(value, (str, int, float, bool))
 
 

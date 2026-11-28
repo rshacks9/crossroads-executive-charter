@@ -50,12 +50,16 @@ jobs:
       # "preview": the planned schedule, with no live flights or statistics. If vAMSYS fails or returns
       # an incomplete airline, the build retries once, then ships the last good live snapshot or the
       # preview and logs a warning; the deploy never fails on vAMSYS. A bug in our own code still fails
-      # the run.
+      # the run. The founder's own identities and the leaderboard opt-in list are repository secrets, never
+      # variables (this public repository's run logs print a step's variables unmasked); the sync masks
+      # every token of them first and never prints one. Without the owner list, live activity stays off.
       - name: Pull vAMSYS snapshot
         working-directory: sync
         env:
           VAMSYS_CLIENT_ID: ${{ secrets.VAMSYS_CLIENT_ID }}
           VAMSYS_CLIENT_SECRET: ${{ secrets.VAMSYS_CLIENT_SECRET }}
+          CROSSROADS_OWNER_PILOTS: ${{ secrets.OWNER_PILOTS }}
+          CROSSROADS_LEADERBOARD_OPT_IN: ${{ secrets.LEADERBOARD_OPT_IN }}
         run: |
           if [ "${{ vars.LIVE_SYNC }}" = "1" ] && [ -n "$VAMSYS_CLIENT_ID" ] && [ -n "$VAMSYS_CLIENT_SECRET" ]; then
             python -B -m crossroads_sync --fallback-preview --config ../site.config.json --output ../site/public/data/snapshot.json

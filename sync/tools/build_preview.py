@@ -8,6 +8,10 @@ ever come from vAMSYS.
 
 While site.config.json features.glex is false, the Global 6000 is left out of the fleet and every route.
 
+Charter-board charters and their empty legs come from ../../vamsys-data/v2/charters-v2.csv when it exists:
+only rows that have been read back from vAMSYS are ever written there. They go into the preview as tagged
+routes, so the sync lists them as charters with the same look-ahead window it applies to live data.
+
     python -B tools/build_preview.py
 """
 
@@ -24,11 +28,16 @@ ROOT = HERE.parent
 DATA = ROOT.parent / "vamsys-data"
 CONFIG = ROOT.parent / "site.config.json"
 # One file, one row per route, generated privately from the v2 build and compared with the vAMSYS route
-# export before schedule_status becomes "entered". Fleet IDs are type-code tokens such as {FLEET:C25C}.
+# export before schedule_status becomes "entered". Fleet IDs are type-code tokens: FLEET, a colon and the type code, in braces.
 ROUTES_CSV = DATA / "v2" / "routes-v2.csv"
 FLEET_TOKEN = re.compile(r"^[{]FLEET:([A-Z0-9]{2,4})[}]$")
 # Charter-board routes belong in their own file (charters-v2.csv), never in the route file.
 CHARTER_TAGS = {"charter-board", "empty-leg"}
+CHARTERS_CSV = DATA / "v2" / "charters-v2.csv"
+# The public-safe columns of the charter file, exactly: no route ID, no internal remarks, no pilot data.
+CHARTER_COLUMNS = ["Callsign", "Flight Number", "Departure Airport (ICAO/IATA)", "Arrival Airport (ICAO/IATA)", "Type",
+                   "Types", "Start Date", "End Date", "Departure Time (HH:MM)", "Distance (NM)", "Tags", "Remarks"]
+MAX_REMARK = 200
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2}:[0-9]{2})?$")
@@ -241,10 +250,10 @@ def final_routes(path: Path | None = None) -> list[dict[str, str]]:
     return rows
 
 
-def fleet_codes(row: dict[str, str], path: Path) -> list[str]:
-    """Type codes from the Fleet IDs tokens. A bare number (an Orwell fleet ID) stops the build."""
+def fleet_codes(row: dict[str, str], path: Path, column: str = "Fleet IDs") -> list[str]:
+    """Type codes from the type-code tokens. A bare number (an Orwell fleet ID) stops the build."""
     codes = []
-    for token in (t.strip() for t in (row.get("Fleet IDs") or "").split(",") if t.strip()):
+    for token in (t.strip() for t in (row.get(column) or "").split(",") if t.strip()):
         match = FLEET_TOKEN.match(token)
         if not match:
             raise SystemExit(f"{path.name}: {row['Callsign']} has {token!r}; Orwell fleet IDs never go in the public route file")
@@ -271,7 +280,7 @@ def checked(row: dict[str, str], column: str, pattern: re.Pattern[str], path: Pa
     return value or None
 
 
-def build_raw(config: Path = CONFIG, routes_csv: Path | None = None) -> dict:
+def build_raw(config: Path = CONFIG, routes_csv: Path | None = None, charters_csv: Path | None = None) -> dict:
     """The preview mirror, built from the route file. Nothing is written."""
     path = routes_csv or ROUTES_CSV
     glex = glex_enabled(config)
@@ -337,7 +346,63 @@ def build_raw(config: Path = CONFIG, routes_csv: Path | None = None) -> dict:
             if value:
                 route[key] = value
         raw["routes"].append(route)
+    for row in charter_rows(charters_csv or CHARTERS_CSV, {r["callsign"] for r in raw["routes"]}):
+        dep, arr = row["Departure Airport (ICAO/IATA)"], row["Arrival Airport (ICAO/IATA)"]
+        where = charters_csv or CHARTERS_CSV
+        if dep not in airport_ids or arr not in airport_ids:
+            raise SystemExit(f"{where.name}: {row['Callsign']} uses an airport the preview does not list")
+        codes = fleet_codes(row, where, "Types")
+        unknown = set(codes) - known
+        if unknown:
+            raise SystemExit(f"{where.name}: {row['Callsign']} lists unknown type {sorted(unknown)}")
+        flown = [c for c in codes if c in seq]
+        if not flown:
+            raise SystemExit(f"{where.name}: {row['Callsign']} has no fleet left once the Global 6000 is left out")
+        given = (row.get("Distance (NM)") or "").strip()
+        if given and not given.isdigit():
+            raise SystemExit(f"{where.name}: {row['Callsign']} has distance {given!r}")
+        distance = int(given) if given else great_circle_nm(coords[dep], coords[arr])
+        minutes = round(distance / min(speeds[c] for c in flown) * 60 + 25)
+        charter = {
+            "id": len(raw["routes"]) + 1, "type": (row.get("Type") or "").strip().lower(), "departure_id": airport_ids[dep],
+            "arrival_id": airport_ids[arr], "callsign": row["Callsign"], "flight_number": row["Flight Number"],
+            "flight_distance": distance, "flight_length": f"{minutes // 60:02d}:{minutes % 60:02d}:00",
+            "fleet_ids": [seq[c] for c in flown], "tag": [t.strip() for t in row["Tags"].split(",") if t.strip()],
+            "service_days": [], "hidden": False, "remarks": (row.get("Remarks") or "").strip(),
+        }
+        departure = checked(row, "Departure Time (HH:MM)", HHMM, where)
+        if departure:
+            charter["departure_time"] = departure
+        for column, key in (("Start Date", "start_date"), ("End Date", "end_date")):
+            value = checked(row, column, DATE, where)
+            if value:
+                charter[key] = value
+        raw["routes"].append(charter)
     return raw
+
+
+def charter_rows(path: Path, taken: set[str]) -> list[dict[str, str]]:
+    """The read-back charter-board rows (spec: written only in the commit of their vAMSYS read-back). No
+    file means no charters. Wrong columns, a row without a board tag, a long remark or a callsign the
+    route file already uses stops the build."""
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != CHARTER_COLUMNS:
+            raise SystemExit(f"{path.name}: the columns must be exactly {', '.join(CHARTER_COLUMNS)}")
+        rows = list(reader)
+    seen = set(taken)
+    for row in rows:
+        callsign = row["Callsign"]
+        if callsign in seen:
+            raise SystemExit(f"{path.name}: {callsign} is listed twice")
+        seen.add(callsign)
+        if not CHARTER_TAGS & {t.strip() for t in (row.get("Tags") or "").split(",")}:
+            raise SystemExit(f"{path.name}: {callsign} has no charter-board or empty-leg tag")
+        if len((row.get("Remarks") or "").strip()) > MAX_REMARK:
+            raise SystemExit(f"{path.name}: {callsign} has a remark over {MAX_REMARK} characters")
+    return rows
 
 
 def main() -> None:

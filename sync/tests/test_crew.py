@@ -179,5 +179,17 @@ class VendoredKimiModulesTests(unittest.TestCase):
             self.assertEqual((ROOT / "kimi_tools" / local).read_bytes(), (self.UPSTREAM / upstream).read_bytes(), local)
 
 
+class CapacityWarningTests(unittest.TestCase):
+    def test_a_plan_over_the_documented_tank_capacity_carries_the_warning(self):
+        from crossroads_sync.crew import CAPACITY_WARNING, build_crew, load_profiles
+
+        profiles = load_profiles()
+        snapshot = {"airports": {}, "routes": [{"callsign": "CRX999", "duration_min": 600, "types": ["C25C", "C510"], "to": "KTEB"}]}
+        small = {**profiles, "profiles": {**profiles["profiles"], "C25C": {**profiles["profiles"]["C25C"], "max_fuel": 1000}}}
+        plans = build_crew(snapshot, now=datetime(2026, 12, 1, tzinfo=timezone.utc), weather_raw=None, runways={}, profiles=small)["plans"]["CRX999"]
+        self.assertEqual(plans["C25C"]["warning"], CAPACITY_WARNING)
+        self.assertNotIn("warning", plans["C510"])  # no max_fuel: unknown, so no warning
+
+
 if __name__ == "__main__":
     unittest.main()

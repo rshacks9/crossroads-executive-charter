@@ -27,6 +27,19 @@
   "url": "https://flycrossroads.com/data/snapshot.json",
   "max_age_h": 6
  },
+ "charter_board": {
+  "tags": [
+   "charter-board",
+   "empty-leg"
+  ],
+  "lookahead_h": 72
+ },
+ "leaderboard": {
+  "window_days": 30,
+  "min_other_pilots": 3,
+  "max_rows": 10,
+  "pilot_id_pattern": "^CRX[0-9]{1,5}$"
+ },
  "vamsys_settings": {
   "booking_validity_h": 24,
   "pirep_reply_days": 7

@@ -5,11 +5,22 @@ settings, NOTAMs and anything else not listed below never leave this function. P
 included only when the site config sets ``show_pilot_names`` to true. Flights the site config lists
 under ``automation_flights`` get ``automation: true``. The snapshot carries only that flag, never the
 list or its ids; the ids are not secret either, since site.config.json is in the public repository.
+
+Routes tagged as charter-board charters or their empty legs (site.config.json ``charter_board``) go to
+``charters``, never ``routes``, and only while they are open or open within the look-ahead window.
+
+In live mode the CLI passes ``people``: the founder's own identities and the pilot IDs that asked to be
+listed, from repository secrets. The founder's own flights then leave the live board and the latest
+flights (unless listed under ``automation_flights``), a flight with no pilot identity is treated as his
+(fail closed), and flight statistics are published only while other pilots' accepted PIREPs outnumber
+his. Neither list, nor any count per pilot except opted-in pilot IDs on the leaderboard, ever reaches
+the snapshot.
 """
 
 from __future__ import annotations
 
 import html
+import json
 import math
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -45,6 +56,14 @@ _MONTH = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
 # The Global 6000 is published only while features.glex is true (its model gate): until then it is
 # dropped from the fleet, every route's types and every division, in live and preview data alike.
 GLEX = "GLEX"
+MAX_CHARTERS = 20
+# site.config.json charter_board.tags: the first tag marks a board charter, the second its empty leg.
+DEFAULT_CHARTER_TAGS = ("charter-board", "empty-leg")
+DEFAULT_LOOKAHEAD_H = 72
+# site.config.json leaderboard: the statistics window, the leaderboard's pilot minimum and its rows.
+DEFAULT_WINDOW_DAYS = 30
+DEFAULT_MIN_OTHER_PILOTS = 3
+DEFAULT_MAX_ROWS = 10
 
 
 # The fields build_snapshot reads from each raw collection. fetch.validate_raw checks the shape of every
@@ -56,15 +75,17 @@ RAW_FIELDS: dict[str, set[str]] = {
     "aircraft": {"registration", "hide_in_phoenix"},
     "routes": {"hidden", "departure_id", "arrival_id", "fleet_ids", "service_days", "tag", "type", "flight_number",
                "callsign", "flight_distance", "flight_length", "departure_time", "start_date", "end_date",
-               "startDate", "endDate"},
+               "startDate", "endDate", "remarks"},
     "hubs": {"order", "name", "airport_ids", "default", "pilots_count"},
     "ranks": {"level", "name", "abbreviation", "honorary_rank", "hours", "pireps", "points", "description", "image",
               "regular_pilots_count"},
     "events": {"name", "start", "end", "tags", "subtype", "type", "description", "image", "registration_required",
                "registration_count", "points"},
-    "flight_map": {"departureAirport", "arrivalAirport", "booking", "aircraft", "progress", "pilot", "bookingId"},
+    "flight_map": {"departureAirport", "arrivalAirport", "booking", "aircraft", "progress", "pilot", "bookingId",
+                   "pilot_id"},
     "pireps": {"id", "status", "departure_airport_id", "arrival_airport_id", "flight_length", "landing_time",
-               "on_blocks_time", "callsign", "flight_number", "fleet_id", "landing_rate", "booking_id"},
+               "on_blocks_time", "callsign", "flight_number", "fleet_id", "landing_rate", "booking_id", "pilot_id",
+               "pilot"},
 }
 
 
@@ -226,6 +247,64 @@ class _Automation:
         return (booking is not None and booking in self.bookings) or (pirep is not None and pirep in self.pireps)
 
 
+class People:
+    """Who is who, for the owner filter and the leaderboard (live mode only). ``owner``: the founder's own
+    identities on the new airline (pilot ID, and optionally the internal pilot id and username vAMSYS
+    uses), upper-cased. ``opt_in``: the pilot IDs of pilots who asked to be listed on the leaderboard.
+    Both come from repository secrets through the CLI; neither ever reaches the snapshot."""
+
+    def __init__(self, owner: Iterable[str] = (), opt_in: Iterable[str] = ()) -> None:
+        self.owner = {t.strip().upper() for t in owner if isinstance(t, str) and t.strip()}
+        self.opt_in = {t.strip().upper() for t in opt_in if isinstance(t, str) and t.strip()}
+
+
+def _identities(item: Mapping[str, Any]) -> set[str]:
+    """Every pilot identity a live flight or a PIREP carries, upper-cased: the pilot object's id, pilot ID
+    and username, and a top-level pilot_id. Which of these vAMSYS sends is not yet confirmed, so all are read."""
+    found: set[str] = set()
+    pilot = item.get("pilot")
+    values: list[Any] = [item.get("pilot_id")]
+    if isinstance(pilot, dict):
+        values += [pilot.get("id"), pilot.get("pilot_id"), pilot.get("username")]
+    else:
+        values.append(pilot)
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            continue
+        token = str(value).strip().upper()
+        if token and len(token) <= 64:
+            found.add(token)
+    return found
+
+
+def _hidden_by_owner_filter(identities: set[str], people: People | None, flagged: bool) -> str | None:
+    """Why a live flight or PIREP stays off the public site, or None to keep it. Preview and sample data
+    pass no people and keep everything. In live mode a flight listed under automation_flights always stays
+    (labelled); without the owner list nothing else does (fail closed); a flight with no pilot identity
+    is treated as the founder's; and the founder's own flights go."""
+    if people is None or flagged:
+        return None
+    if not people.owner:
+        return "owner_filter"
+    if not identities:
+        return "no_identity"
+    if identities & people.owner:
+        return "owner"
+    return None
+
+
+def pilot_id_pattern(site: Mapping[str, Any]) -> re.Pattern[str] | None:
+    """site.config.json leaderboard.pilot_id_pattern, only if it compiles and is anchored (^...$)."""
+    board = site.get("leaderboard") if isinstance(site.get("leaderboard"), dict) else {}
+    pattern = board.get("pilot_id_pattern")
+    if not isinstance(pattern, str) or not pattern.startswith("^") or not pattern.endswith("$") or len(pattern) > 80:
+        return None
+    try:
+        return re.compile(pattern)
+    except re.error:
+        return None
+
+
 # --------------------------------------------------------------------------- builder
 
 
@@ -334,10 +413,33 @@ def _fleet(raw_fleet: list[dict[str, Any]], aircraft_by_fleet: Mapping[Any, Any]
     return fleet, codes
 
 
-def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: Mapping[int, str], now: datetime) -> list[dict[str, Any]]:
+def charter_board(site: Mapping[str, Any]) -> tuple[dict[str, str], int]:
+    """site.config.json charter_board: which route tag marks a board charter (the first tag) and which its
+    empty leg (the second), lower-cased, and how many hours ahead a charter is listed. Never published."""
+    board = site.get("charter_board") if isinstance(site.get("charter_board"), dict) else {}
+    tags = board.get("tags") if isinstance(board.get("tags"), list) else list(DEFAULT_CHARTER_TAGS)
+    kinds: dict[str, str] = {}
+    for tag, kind in zip(tags[:2], ("charter", "empty_leg")):
+        if isinstance(tag, str) and tag.strip():
+            kinds[tag.strip().lower()] = kind
+    return kinds, _bounded(board.get("lookahead_h"), 1, 24 * 14) or DEFAULT_LOOKAHEAD_H
+
+
+def _routes(
+    raw_routes: list[dict[str, Any]],
+    airports: _Airports,
+    fleet_codes: Mapping[int, str],
+    now: datetime,
+    board: tuple[dict[str, str], int] = ({}, DEFAULT_LOOKAHEAD_H),
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The visible, unexpired routes, and apart from them the charter-board rows (``board``: tag to kind,
+    look-ahead hours) that are open now or open within the look-ahead window."""
     routes: list[dict[str, Any]] = []
+    charters: list[dict[str, Any]] = []
+    charter_kinds, lookahead_h = board
     current = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     horizon = (now + timedelta(days=365)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    soon = (now + timedelta(hours=lookahead_h)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for item in raw_routes:
         if item.get("hidden") is True:
             continue
@@ -356,6 +458,28 @@ def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: 
         days = [text(str(day), 12) for day in (item.get("service_days") or []) if isinstance(day, (str, int)) and not isinstance(day, bool)]
         raw_tags = item.get("tag") if isinstance(item.get("tag"), list) else []
         kind = item.get("type") if item.get("type") in ROUTE_KINDS else "scheduled"
+        board_kind = next((charter_kinds[t.strip().lower()] for t in raw_tags if isinstance(t, str) and t.strip().lower() in charter_kinds), None)
+        if board_kind is not None:
+            # A board charter: listed only while open or opening within the look-ahead, never in "routes".
+            if start is None or start <= soon:
+                charters.append(
+                    {
+                        "kind": board_kind,
+                        "callsign": text(item.get("callsign"), 12),
+                        "flight_number": text(item.get("flight_number"), 12),
+                        "from": origin,
+                        "to": destination,
+                        "types": types,
+                        "start": start,
+                        "end": end,
+                        "departure_time": text(item.get("departure_time"), 8),
+                        "distance_nm": integer(item.get("flight_distance")),
+                        # The public remark only (the fictional, generic client); internal remarks are never read.
+                        "remarks": plain_text(item.get("remarks"), 200),
+                        "source": "route",
+                    }
+                )
+            continue
         routes.append(
             {
                 "kind": kind,
@@ -376,7 +500,9 @@ def _routes(raw_routes: list[dict[str, Any]], airports: _Airports, fleet_codes: 
         if len(routes) >= MAX_ROUTES:
             break
     routes.sort(key=lambda r: (r["from"], r["to"], r["flight_number"] or ""))
-    return routes
+    # Open charters first (by closing time), then the ones still to open (by opening time).
+    charters.sort(key=lambda c: (0, c["end"] or "9999", c["callsign"] or "") if (c["start"] or "") <= current else (1, c["start"], c["callsign"] or ""))
+    return routes, charters[:MAX_CHARTERS]
 
 
 def _hubs(raw_hubs: list[dict[str, Any]], airports: _Airports) -> list[dict[str, Any]]:
@@ -448,9 +574,22 @@ def _events(raw_events: list[dict[str, Any]], now: datetime) -> list[dict[str, A
     return events[:MAX_EVENTS]
 
 
-def _live(raw_live: list[dict[str, Any]], airports: _Airports, show_pilots: bool, automation: _Automation) -> list[dict[str, Any]]:
+def _live(
+    raw_live: list[dict[str, Any]],
+    airports: _Airports,
+    show_pilots: bool,
+    automation: _Automation,
+    people: People | None = None,
+    notes: set[str] | None = None,
+) -> list[dict[str, Any]]:
     flights = []
     for item in raw_live[:MAX_LIVE]:
+        flagged = automation.flags(booking_id=item.get("bookingId"))
+        hidden = _hidden_by_owner_filter(_identities(item), people, flagged)
+        if hidden is not None:
+            if hidden == "no_identity" and notes is not None:
+                notes.add("live_pilots")
+            continue
         origin = airports.add_live(item.get("departureAirport"))
         destination = airports.add_live(item.get("arrivalAirport"))
         if origin is None or destination is None:
@@ -488,16 +627,28 @@ def _live(raw_live: list[dict[str, Any]], airports: _Airports, show_pilots: bool
                 "route_nm": integer(progress.get("routeDistance")),
                 "remaining_nm": integer(progress.get("distanceRemaining")),
                 "eta": eta,
-                "automation": automation.flags(booking_id=item.get("bookingId")),
+                "automation": flagged,
             }
         )
     return flights
 
 
-def _recent(raw_pireps: list[dict[str, Any]], airports: _Airports, fleet_codes: Mapping[int, str], automation: _Automation) -> list[dict[str, Any]]:
+def _recent(
+    raw_pireps: list[dict[str, Any]],
+    airports: _Airports,
+    fleet_codes: Mapping[int, str],
+    automation: _Automation,
+    people: People | None = None,
+    notes: set[str] | None = None,
+) -> list[dict[str, Any]]:
     recent = []
     for item in raw_pireps:
         if item.get("status") != "accepted":
+            continue
+        hidden = _hidden_by_owner_filter(_identities(item), people, automation.flags(booking_id=item.get("booking_id"), pirep_id=item.get("id")))
+        if hidden is not None:
+            if hidden == "no_identity" and notes is not None:
+                notes.add("pirep_pilots")
             continue
         origin = airports.icao_for(item.get("departure_airport_id"))
         destination = airports.icao_for(item.get("arrival_airport_id"))
@@ -520,6 +671,75 @@ def _recent(raw_pireps: list[dict[str, Any]], airports: _Airports, fleet_codes: 
         )
     recent.sort(key=lambda r: r["landed"] or "", reverse=True)
     return recent[:MAX_RECENT]
+
+
+def _leaderboard_settings(site: Mapping[str, Any]) -> tuple[int, int, int]:
+    board = site.get("leaderboard") if isinstance(site.get("leaderboard"), dict) else {}
+    return (
+        _bounded(board.get("window_days"), 1, 90) or DEFAULT_WINDOW_DAYS,
+        _bounded(board.get("min_other_pilots"), 1, 50) or DEFAULT_MIN_OTHER_PILOTS,
+        _bounded(board.get("max_rows"), 1, 50) or DEFAULT_MAX_ROWS,
+    )
+
+
+def _window_pireps(raw_pireps: list[dict[str, Any]], now: datetime, days: int) -> list[dict[str, Any]]:
+    """Accepted PIREPs that landed in the last ``days`` days."""
+    since = (now - timedelta(days=days)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    current = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    window = []
+    for item in raw_pireps:
+        landed = timestamp(item.get("landing_time")) or timestamp(item.get("on_blocks_time"))
+        if item.get("status") == "accepted" and landed is not None and since <= landed <= current:
+            window.append(item)
+    return window
+
+
+def _hours(pireps: Iterable[dict[str, Any]]) -> float:
+    seconds = sum(s for s in (integer(p.get("flight_length")) for p in pireps) if s is not None and s >= 0)
+    return round(seconds / 3600, 1)
+
+
+def _gates(window: list[dict[str, Any]], people: People | None, min_other_pilots: int) -> dict[str, bool]:
+    """Statistics are published only while other pilots' accepted PIREPs in the window outnumber the
+    founder's; the leaderboard also needs ``min_other_pilots`` other pilots. Preview and sample data, and
+    live data without the owner list, keep both closed. A PIREP with no pilot identity counts as his."""
+    if people is None or not people.owner:
+        return {"stats": False, "leaderboard": False}
+    others = [p for p in window if _identities(p) and not (_identities(p) & people.owner)]
+    distinct = {min(_identities(p)) for p in others}
+    stats = len(others) > len(window) - len(others) and len(distinct) >= 1
+    return {"stats": stats, "leaderboard": stats and len(distinct) >= min_other_pilots}
+
+
+def _leaderboard(
+    window: list[dict[str, Any]], people: People, pattern: re.Pattern[str] | None, window_days: int, max_rows: int
+) -> dict[str, Any]:
+    """Accepted flights per pilot in the window, the founder excluded. A pilot is named only by a pilot ID
+    that matches ``pattern`` and is on the opt-in list; everyone else is merged into one ``others`` line,
+    shown only when it covers at least two pilots (one anonymous row could be told apart)."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in window:
+        identities = _identities(item)
+        if identities and not (identities & people.owner):
+            groups.setdefault(min(identities), []).append(item)
+    rows, others = [], []
+    for key, pireps in groups.items():
+        identities = set().union(*(_identities(p) for p in pireps))
+        listed = sorted(i for i in identities if i in people.opt_in and pattern is not None and pattern.match(i))
+        if listed:
+            pilot = pireps[0].get("pilot") if isinstance(pireps[0].get("pilot"), dict) else {}
+            rank = pilot.get("rank") if isinstance(pilot.get("rank"), dict) else {}
+            rows.append({"pilot": listed[0], "rank": text(rank.get("abbreviation"), 12), "flights": len(pireps), "hours": _hours(pireps), "_key": key})
+        else:
+            others.append(pireps)
+    rows.sort(key=lambda r: (-r["flights"], -r["hours"], r["_key"]))
+    for row in rows:
+        del row["_key"]
+    merged = None
+    if len(others) >= 2:
+        flat = [p for group in others for p in group]
+        merged = {"pilots": len(others), "flights": len(flat), "hours": _hours(flat)}
+    return {"window_days": window_days, "rows": rows[:max_rows], "others": merged}
 
 
 def _divisions(value: Any, glex: bool = False) -> list[dict[str, Any]]:
@@ -630,38 +850,58 @@ def build_snapshot(
     now: datetime,
     source: str,
     unavailable: Iterable[str] = (),
+    people: People | None = None,
 ) -> dict[str, Any]:
+    """The public snapshot. ``people`` is passed in live mode only (the CLI reads it from repository
+    secrets); preview and sample data pass none, so nothing is filtered and both gates stay closed."""
     if source not in SOURCES:
         raise ValueError(f"source must be one of {SOURCES}")
+    if source != "vamsys":
+        people = None
+    notes: set[str] = set()
     airports = _Airports(_dicts(raw.get("airports")))
     fleet, fleet_codes = _fleet(_dicts(raw.get("fleet")), raw.get("aircraft_by_fleet") or {})
-    routes = _routes(_dicts(raw.get("routes")), airports, fleet_codes, now)
+    routes, charters = _routes(_dicts(raw.get("routes")), airports, fleet_codes, now, charter_board(site))
     if not features(site.get("features"))["glex"]:
         fleet = [f for f in fleet if f["code"] != GLEX]
-        for route in routes:
+        for route in routes + charters:
             route["types"] = [t for t in route["types"] if t != GLEX]
     hubs = _hubs(_dicts(raw.get("hubs")), airports)
     automation = _Automation(site.get("automation_flights"))
-    live = _live(_dicts(_data(raw.get("flight_map")) or raw.get("flight_map")), airports, site.get("show_pilot_names") is True, automation)
-    recent = _recent(_dicts(raw.get("pireps")), airports, fleet_codes, automation)
+    live = _live(_dicts(_data(raw.get("flight_map")) or raw.get("flight_map")), airports, site.get("show_pilot_names") is True, automation, people, notes)
+    recent = _recent(_dicts(raw.get("pireps")), airports, fleet_codes, automation, people, notes)
+    window_days, min_other_pilots, max_rows = _leaderboard_settings(site)
+    window = _window_pireps(_dicts(raw.get("pireps")), now, window_days)
+    gates = _gates(window, people, min_other_pilots)
+    stats = {"all_time": _stats(raw.get("stats_all_time")), "last_30_days": _stats(raw.get("stats_30_days"))}
+    activity: dict[str, Any] = {"flights_30d": None, "hours_30d": None}
+    if people is not None and not gates["stats"]:
+        # Live statistics stay off the site until other pilots' flights outnumber the founder's.
+        stats = {"all_time": None, "last_30_days": None}
+    elif gates["stats"]:
+        activity = {"flights_30d": len(window), "hours_30d": _hours(window)}
+    leaderboard = None
+    if gates["leaderboard"] and people is not None:
+        leaderboard = _leaderboard(window, people, pilot_id_pattern(site), window_days, max_rows)
     return {
         "schema": SCHEMA,
         "source": source,
         "generated_at": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "unavailable": sorted(set(unavailable)),
+        "unavailable": sorted(set(unavailable) | notes),
         "airline": site_settings(site),
-        "stats": {
-            "all_time": _stats(raw.get("stats_all_time")),
-            "last_30_days": _stats(raw.get("stats_30_days")),
-        },
+        "stats": stats,
         "live": live,
         "fleet": fleet,
         "routes": routes,
+        "charters": charters,
         "hubs": hubs,
         "ranks": _ranks(_dicts(raw.get("ranks"))),
         "events": _events(_dicts(raw.get("events")), now),
         "recent_flights": recent,
         "airports": dict(sorted(airports.used.items())),
+        "gates": gates,
+        "activity": activity,
+        "leaderboard": leaderboard,
         # Set by the CLI when a live run publishes the last good snapshot or the preview instead.
         "fallback_since": None,
     }
@@ -669,15 +909,51 @@ def build_snapshot(
 
 _TOP_LEVEL: dict[str, type | tuple[type, ...]] = {
     "schema": str, "source": str, "generated_at": str, "unavailable": list, "airline": dict, "stats": dict,
-    "live": list, "fleet": list, "routes": list, "hubs": list, "ranks": list, "events": list,
-    "recent_flights": list, "airports": dict,
+    "live": list, "fleet": list, "routes": list, "charters": list, "hubs": list, "ranks": list, "events": list,
+    "recent_flights": list, "airports": dict, "gates": dict, "activity": dict,
 }
+_LEADER_ROW_KEYS = {"pilot", "rank", "flights", "hours"}
 
 
-def validate_snapshot(snapshot: Any) -> None:
-    """Check a snapshot against the public schema before it is published. Raises SnapshotInvalid."""
+def validate_snapshot(snapshot: Any, site: Mapping[str, Any] | None = None, people: People | None = None) -> None:
+    """Check a snapshot against the public schema before it is published. Raises SnapshotInvalid. With
+    ``site`` the leaderboard's pilot IDs must match its pattern; with ``people`` no owner identity and no
+    pilot ID that did not opt in may appear anywhere in the document."""
     def fail(reason: str) -> None:
         raise SnapshotInvalid(reason)
+
+    _check_core(snapshot, fail)
+    gates = snapshot["gates"]
+    if set(gates) != {"stats", "leaderboard"} or not all(isinstance(v, bool) for v in gates.values()):
+        fail("gates")
+    keys = lambda r: (r.get("callsign"), r.get("from"), r.get("to"))  # noqa: E731
+    if not all(isinstance(c, dict) and c.get("kind") in ("charter", "empty_leg") for c in snapshot["charters"]):
+        fail("charters")
+    if {keys(r) for r in snapshot["routes"]} & {keys(c) for c in snapshot["charters"]}:
+        fail("charters")
+    board = snapshot.get("leaderboard")
+    if board is not None:
+        if not gates["leaderboard"] or not isinstance(board, dict) or not isinstance(board.get("rows"), list):
+            fail("leaderboard")
+        pattern = pilot_id_pattern(site) if site is not None else None
+        for row in board["rows"]:
+            if not isinstance(row, dict) or set(row) != _LEADER_ROW_KEYS or not isinstance(row.get("pilot"), str):
+                fail("leaderboard")
+            if site is not None and (pattern is None or not pattern.match(row["pilot"])):
+                fail("leaderboard")
+            if people is not None and row["pilot"].upper() not in people.opt_in:
+                fail("leaderboard")
+    if people is not None and people.owner:
+        # Tokens with a letter in them (pilot IDs, usernames): a bare internal number could equal any
+        # distance or count in the document, so it is matched only where it is used, in the filters.
+        published = json.dumps(snapshot, ensure_ascii=False).upper()
+        words = [t for t in people.owner if len(t) >= 3 and re.search(r"[A-Z]", t)]
+        if any(re.search(r"(?<![A-Z0-9])" + re.escape(token) + r"(?![A-Z0-9])", published) for token in words):
+            fail("owner")
+
+
+def _check_core(snapshot: Any, fail: Any) -> None:
+    """The envelope and the collections every schema-2 snapshot has."""
 
     if not isinstance(snapshot, dict):
         fail("not an object")

@@ -101,12 +101,15 @@ SITE = json.loads(CONFIG.read_text(encoding="utf-8"))
 class FallbackTests(unittest.TestCase):
     """Live mode with --fallback-preview: vAMSYS problems never fail the deploy; our own bugs still do."""
 
-    def run_cli(self, *, run_live=None, deployed=None, flag=True, previous="previous"):
+    def run_cli(self, *, run_live=None, deployed=None, flag=True, previous="previous", extra_env=None):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "snapshot.json"
             out.write_text(previous, encoding="utf-8")
             env = {k: v for k, v in os.environ.items() if not k.startswith("VAMSYS_")}
             env.update({"VAMSYS_CLIENT_SECRET": "s3cret-value", "CROSSROADS_NO_WEATHER": "1"})
+            for name in ("CROSSROADS_OWNER_PILOTS", "CROSSROADS_LEADERBOARD_OPT_IN", "GITHUB_ACTIONS"):
+                env.pop(name, None)
+            env.update(extra_env or {})
             stdout, stderr = io.StringIO(), io.StringIO()
             live = mock.patch("crossroads_sync.__main__.run_live", side_effect=run_live) if run_live else mock.MagicMock()
             argv = ["--config", str(CONFIG), "--output", str(out)] + (["--fallback-preview"] if flag else [])
@@ -164,10 +167,10 @@ class FallbackTests(unittest.TestCase):
     def test_invalid_snapshot_falls_back(self):
         real = validate_snapshot
 
-        def picky(snapshot):
+        def picky(snapshot, *args, **kwargs):
             if snapshot["source"] == "vamsys":
                 raise SnapshotInvalid("test")
-            real(snapshot)
+            real(snapshot, *args, **kwargs)
 
         with mock.patch("crossroads_sync.__main__.validate_snapshot", side_effect=picky):
             code, document, _out, stderr, _sleep = self.run_cli(run_live=lambda site, now: (PREVIEW_RAW, []))
@@ -195,7 +198,8 @@ class FallbackTests(unittest.TestCase):
                 raise item
             return item
 
-        code, document, stdout, stderr, sleep = self.run_cli(run_live=flaky)
+        # The owner list is set (fictional pilot ID), so the only warning possible is a fallback one.
+        code, document, stdout, stderr, sleep = self.run_cli(run_live=flaky, extra_env={"CROSSROADS_OWNER_PILOTS": "CRX0001"})
         self.assertEqual((code, document["source"], document["fallback_since"]), (0, "vamsys", None))
         self.assertIn("status=ok source=vamsys", stdout)
         self.assertNotIn("::warning::", stderr)

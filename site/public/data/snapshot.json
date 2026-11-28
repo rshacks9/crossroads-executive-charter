@@ -1,7 +1,7 @@
 {
  "schema": "crossroads-public/2",
  "source": "preview",
- "generated_at": "2026-11-28T16:20:10Z",
+ "generated_at": "2026-11-28T17:35:09Z",
  "unavailable": [],
  "airline": {
   "divisions": [
@@ -8118,6 +8118,7 @@
    "end": null
   }
  ],
+ "charters": [],
  "hubs": [
   {
    "name": "Indianapolis",
@@ -9245,5 +9246,14 @@
    "base": false
   }
  },
+ "gates": {
+  "stats": false,
+  "leaderboard": false
+ },
+ "activity": {
+  "flights_30d": null,
+  "hours_30d": null
+ },
+ "leaderboard": null,
  "fallback_since": null
 }
