@@ -410,11 +410,11 @@ export function AboutPage({ snapshot }: PageProps) {
             <p>Crossroads Executive & Charter is a <strong>fictional virtual airline</strong> for flight simulation. {opened ? `It opened on vAMSYS in ${opened}.` : "It is a new airline on vAMSYS."} We don't sell flights, we aren't an air carrier or charter operator, and we have no connection to any real company. The aircraft types are named only so pilots know which simulator model to fly.</p>
             <h2>How the site works</h2>
             {snapshot.source === "vamsys" ? (
-              <p>This site reads a public, privacy-filtered snapshot of our vAMSYS data several times a day: schedule, fleet, ranks and (once connected) live flights and statistics. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
+              <p>This site reads a public, privacy-filtered snapshot of our vAMSYS data several times a day: schedule, fleet, ranks and (once connected) live flights and statistics. Pilot names are never shown. Booking, PIREPs and your logbook stay in vAMSYS.</p>
             ) : (
               schedulePlanned(snapshot)
-                ? <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are the plan for our new vAMSYS airline. Once they have been checked against vAMSYS they are a copy of what is published there, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
-                : <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown unless pilots agree. Booking, PIREPs and your logbook stay in vAMSYS.</p>
+                ? <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are the plan for our new vAMSYS airline. Once they have been checked against vAMSYS they are a copy of what is published there, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown. Booking, PIREPs and your logbook stay in vAMSYS.</p>
+                : <p>Until the vAMSYS data connection is enabled, the schedule, fleet and ranks here are a copy of what is published in vAMSYS, updated when it changes; the weather is refreshed several times a day. Pilot names are never shown. Booking, PIREPs and your logbook stay in vAMSYS.</p>
             )}
           </div>
           <aside className="about__facts">
