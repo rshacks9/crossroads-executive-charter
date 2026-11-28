@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { fillHtmlFacts, htmlFacts } from "./src/html-facts";
+import { STUB_PAGES, sitemapXml, stubHtml } from "./src/stubs";
 
 /**
  * Fills the {{placeholders}} in index.html (the title and the two descriptions) from the snapshot
@@ -31,10 +32,35 @@ function htmlFactsPlugin(): Plugin {
   };
 }
 
+/**
+ * After the build, writes the static page stubs (/join/, /privacy/, /handbook/: the built index.html with
+ * each page's own head, see src/stubs.ts) and sitemap.xml into the output folder. Build only: the dev
+ * server and the tests never run it.
+ */
+function stubsPlugin(): Plugin {
+  let outDir = "";
+  return {
+    name: "crossroads-stubs",
+    apply: "build",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const index = readFileSync(path.join(outDir, "index.html"), "utf-8");
+      for (const page of STUB_PAGES) {
+        const folder = path.join(outDir, page.path);
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(path.join(folder, "index.html"), stubHtml(index, page));
+      }
+      writeFileSync(path.join(outDir, "sitemap.xml"), sitemapXml());
+    },
+  };
+}
+
 // Relative base so the build works on GitHub Pages project URLs and any static host.
 export default defineConfig({
   base: "./",
-  plugins: [react(), htmlFactsPlugin()],
+  plugins: [react(), htmlFactsPlugin(), stubsPlugin()],
   server: { port: 5180, strictPort: true },
   preview: { port: 4180, strictPort: true },
 });
