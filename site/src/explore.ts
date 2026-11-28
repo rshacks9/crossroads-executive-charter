@@ -226,7 +226,7 @@ export function destinationBlurb(summary: AirportSummary, divisionNames: string[
     return `${name}${where} is on the planned Crossroads schedule.${dist}${divText} Aircraft: ${named}.`;
   }
   const typeText = types.length <= 3 ? listJoin(types) : `${types.length} types, including the ${types[0]} and the ${types[1]}`;
-  return `${name}${where} is on ${summary.routes.length} Crossroads ${summary.routes.length === 1 ? "route" : "routes"}.${dist}${divText} Bookable aircraft: ${typeText}.`;
+  return `${name}${where} is on ${summary.routes.length} Crossroads ${summary.routes.length === 1 ? "route" : "routes"}.${dist}${divText} Eligible aircraft: ${typeText}.`;
 }
 
 /** A country as it reads after "in": "the United States", "the Bahamas", "France". */

@@ -389,7 +389,7 @@ export function DestinationsPage({ snapshot }: PageProps) {
   const description = destinationsDescription(snapshot);
   useEffect(() => setMeta(`Destinations · ${SITE}`, description), [description]);
   const lede = counted
-    ? `${list.length - baseCount} destinations${baseCount ? ` plus our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")}` : ""}. Every airport Crossroads flies to, built from the published schedule. Each one has a page with its runways, every route that serves it and the aircraft you can book.`
+    ? `${list.length - baseCount} destinations${baseCount ? ` plus our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")}` : ""}. Every airport Crossroads flies to, built from the published schedule. Each one has a page with its runways, every route that serves it and eligible aircraft.`
     : `Every airport on the planned schedule for our new vAMSYS airline${baseCount ? `, our ${countWords(baseCount, "Indianapolis base", "Indianapolis bases")} included` : ""}. Each one has a page with its runways, every route that serves it and the aircraft that fly them.`;
   const status = counted
     ? `${shown.length} of ${list.length} airports`
@@ -502,7 +502,7 @@ export function AirportPage({ snapshot, icao }: PageProps & { icao: string }) {
               <p className="fineprint">As of the last data refresh. Full weather, runway winds and approach cards are in <a href={`#/crew`}>Crew Tools</a>.</p>
             </>
           ) : null}
-          <SectionHead eyebrow="Fleet" title="Aircraft you can book here" />
+          <SectionHead eyebrow="Fleet" title="Aircraft serving this airport" />
           <p className="explorer__types">{summary.types.map((t) => <a key={t} className="chip" href={typeHref(t)}>{shortName(names[t] ?? t)}</a>)}</p>
         </div>
       </section>
@@ -685,7 +685,7 @@ export function RoutePage({ snapshot, route }: PageProps & { route: Route | unde
               <tr><th scope="row">Tags</th><td>{route.tags.length ? route.tags.map((t) => <span key={t} className="tag">{t.replace(/-/g, " ")}</span>) : "—"}</td></tr>
             </tbody>
           </table>
-          <SectionHead eyebrow="Fleet" title="Aircraft you can book" />
+          <SectionHead eyebrow="Fleet" title="Aircraft for this route" />
           <ul className="route-types">
             {route.types.map((t) => {
               const info = FLEET_INFO[t];
@@ -919,7 +919,7 @@ export function ResourcesPage({ snapshot }: PageProps) {
           <li className="resource">
             <p className="eyebrow">Download</p>
             <h2 className="h3">Full schedule (CSV)</h2>
-            <p>{countsPublic(snapshot) ? csvCount(snapshot) : "Every route"} with distance, block estimate, division and bookable aircraft, ready for a spreadsheet.</p>
+            <p>{countsPublic(snapshot) ? csvCount(snapshot) : "Every route"} with distance, block estimate, division and eligible aircraft, ready for a spreadsheet.</p>
             <button type="button" className="button button--small" onClick={() => download("crossroads-schedule.csv", scheduleCsv(snapshot), "text/csv")}>Download CSV</button>
           </li>
         </ul>
