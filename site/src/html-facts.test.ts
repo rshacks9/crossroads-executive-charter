@@ -225,11 +225,12 @@ describe("the real index.html", () => {
   });
 
   it("gives a square icon to home screens and the search card, and lets crawlers in", () => {
-    const icon = /<link rel="apple-touch-icon" href="[.][/]([^"]+)" [/]>/.exec(indexHtml)?.[1];
-    expect(icon).toBe("img/crossroads-icon-512.png");
+    const icon = /<link rel="apple-touch-icon" href="[.][/]([^"]+)" sizes="180x180" [/]>/.exec(indexHtml)?.[1];
+    expect(icon).toBe("img/apple-touch-icon-180.png");
     expect(existsSync(new URL(`../public/${icon}`, import.meta.url))).toBe(true);
     const ld = JSON.parse(/<script type="application[/]ld[+]json">([\s\S]*?)<[/]script>/.exec(indexHtml)?.[1] ?? "{}");
-    expect(ld.logo).toBe(`https://flycrossroads.com/${icon}`);
+    expect(ld.logo).toBe("https://flycrossroads.com/img/crossroads-icon-512.png");
+    expect(existsSync(new URL("../public/img/crossroads-icon-512.png", import.meta.url))).toBe(true);
     expect(read("../public/robots.txt").split(/\r?\n/).filter(Boolean)).toEqual([
       "User-agent: *", "Allow: /", "Sitemap: https://flycrossroads.com/sitemap.xml",
     ]);
@@ -264,10 +265,11 @@ describe("counts in page copy", () => {
 });
 
 describe("the link-preview card", () => {
-  // brand/render-share-image.mjs draws site/public/og.png. Sites that show link previews keep the image
+  // The outlined share-card SVG draws site/public/og.png. Sites that show link previews keep the image
   // for days or weeks, so the card may only say things that stay true, and the data must still back them.
-  const generator = (): string => read("../../brand/render-share-image.mjs");
-  const withoutTags = (source: string): string => source.replace(/<[/]?[a-z][^>]*>/gi, " ");
+  const generator = (): string => read("../../brand/v2/crossroads-share-card.svg");
+  // Text is outlined, with its actual content retained on each path for inspection.
+  const withoutTags = (source: string): string => source.replace(/<path\b[^>]*aria-label="([^"]*)"[^>]*>/g, "$1 ").replace(/<[/]?[a-z][^>]*>/gi, " ");
 
   it("has no count typed on it", () => {
     // The card this one replaced had these tiles; the pattern must catch them once the tags are gone.

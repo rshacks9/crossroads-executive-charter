@@ -57,7 +57,6 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     range_nm: 950,
     cruise_kt: 340,
     blurb: "Four seats, simple systems and short hops to Chicago, Nashville and Louisville: a good way to learn the KTYQ routine.",
-    livery: { src: "img/livery/c510.webp", alt: "Citation Mustang in the Crossroads livery: white with a charcoal and orange cheatline and the crossroads mark on the tail" },
   },
   PRM1: {
     role: "Light jet, single pilot",
@@ -148,7 +147,6 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     range_nm: 1900,
     cruise_kt: 450,
     blurb: "One hundred seats with the range for Cancun and the West. The first Crossroads airliner livery is on the E190.",
-    livery: { src: "img/livery/e190.webp", alt: "Embraer E190 in the Crossroads livery: white with a charcoal and orange cheatline and the crossroads mark on the tail" },
   },
   B752: {
     role: "Charter heavy lifter",

@@ -1,6 +1,27 @@
 # Brand assets
 
-Uploaded to vAMSYS Orwell → Settings → Logo Settings on 2026-11-10.
+The current identity is **Tail Flash**: an aircraft fin crossed by a route blade, with an orange
+faceted diamond at the Indianapolis junction. The public site uses self-hosted Roboto for body
+text and Roboto Condensed for display text. Font licenses are beside the files in `site/src/fonts/`.
+
+Current outlined vector masters are in `v2/`. The site uses a dedicated small drawing for its
+34-pixel header/footer mark and favicon, the full master for the About page and share card, an
+opaque 180-pixel home-screen icon, and seven rank boards at twice their display resolution.
+The previous livery preview pictures are hidden until replacement liveries have been verified.
+
+`render-approved-share-image.mjs` renders the self-contained `v2/crossroads-share-card.svg` into
+the 1200×630 `site/public/og.png`. Its text is outlined, with readable labels retained in the SVG.
+The card carries no schedule counts. CI checks its aircraft references against the site data and
+renders it without external fonts:
+
+```bash
+node brand/render-approved-share-image.mjs site/node_modules [output.png]
+```
+
+## Previous identity, retained for historical reference
+
+The following assets were uploaded to vAMSYS Orwell on 2026-11-10. Their renderers reproduce
+that earlier identity and are not used by the current site or share-image workflow.
 
 | File | vAMSYS slot |
 | --- | --- |

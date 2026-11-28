@@ -121,7 +121,7 @@ jobs:
       - name: Render
         run: |
           mkdir -p "$RUNNER_TEMP/share"
-          node brand/render-share-image.mjs site/node_modules site/node_modules/@fontsource/barlow-condensed/files "$RUNNER_TEMP/share/og.png"
+          node brand/render-approved-share-image.mjs site/node_modules "$RUNNER_TEMP/share/og.png"
           if cmp -s "$RUNNER_TEMP/share/og.png" site/public/og.png; then
             echo "Share image: the committed site/public/og.png is identical to this render." >> "$GITHUB_STEP_SUMMARY"
           else

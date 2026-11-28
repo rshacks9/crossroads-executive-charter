@@ -115,11 +115,13 @@ export function ServicesPage({ snapshot }: PageProps) {
 // ------------------------------------------------------------------ careers
 
 const RANK_ICON: Record<string, string> = {
+  Cadet: "img/ranks/rank-0-cadet.png",
   "First Officer": "img/ranks/rank-1-first-officer.png",
   Captain: "img/ranks/rank-2-captain.png",
   "Senior Captain": "img/ranks/rank-3-senior-captain.png",
   "Charter Captain": "img/ranks/rank-4-charter-captain.png",
   "Chief Pilot": "img/ranks/rank-5-chief-pilot.png",
+  "Staff Team": "img/ranks/rank-staff-team.png",
 };
 
 const RANK_NOTES: Record<string, string> = {
@@ -134,7 +136,7 @@ const RANK_NOTES: Record<string, string> = {
 function RankBadge({ rank, index }: { rank: Rank; index: number }) {
   const icon = RANK_ICON[rank.name];
   return icon ? (
-    <img className="rank-badge" src={icon} alt="" width={96} height={36} loading="lazy" />
+    <img className="rank-badge" src={icon} alt="" width={85} height={36} loading="lazy" />
   ) : (
     <span className="rank-badge rank-badge--plain" aria-hidden="true">{rank.abbreviation ?? String(index + 1)}</span>
   );
@@ -434,14 +436,11 @@ export function AboutPage({ snapshot }: PageProps) {
               </dl>
             </div>
             <div className="fact-card fact-card--mark">
-              <svg viewBox="0 0 44 44" width="72" height="72" aria-hidden="true">
-                <line x1="22" y1="5" x2="22" y2="39" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" />
-                <line x1="5" y1="22" x2="39" y2="22" stroke="#e8703a" strokeWidth="4.2" strokeLinecap="round" />
-                <circle cx="22" cy="5" r="3.4" fill="currentColor" /><circle cx="22" cy="39" r="3.4" fill="currentColor" />
-                <circle cx="5" cy="22" r="3.4" fill="#e8703a" /><circle cx="39" cy="22" r="3.4" fill="#e8703a" />
-                <rect x="16.5" y="16.5" width="11" height="11" rx="1.5" transform="rotate(45 22 22)" fill="#e8703a" />
-              </svg>
-              <p><strong>The mark</strong> is two straight routes meeting at a junction, Indianapolis. The orange diamond is the crossroads.</p>
+              <span aria-hidden="true">
+                <img className="brand-mark--light" src="brand/crossroads-mark-light.svg" width="72" height="72" alt="" />
+                <img className="brand-mark--dark" src="brand/crossroads-mark-dark.svg" width="72" height="72" alt="" />
+              </span>
+              <p><strong>The mark</strong>, Tail Flash, places crossing routes inside an aircraft fin. Its orange faceted diamond marks the Indianapolis junction.</p>
             </div>
           </aside>
         </div>

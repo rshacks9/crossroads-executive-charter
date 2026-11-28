@@ -28,7 +28,7 @@ const PAGES = [
   ["live", "live"], ["careers", "careers"], ["handbook", "handbook"], ["resources", "resources"],
   ["stats", "stats"], ["crew", "crew"], ["news", "news"], ["about", "about"], ["pilots", "pilots"],
   // The recruitment link's alias of Fly with us, and the privacy page.
-  ["join", "join"], ["privacy", "privacy"],
+  ["join", "join"], ["privacy", "privacy"], ["leaderboard", "leaderboard"],
   ["notfound", "no-such-page"],
   // The latest schedule round's new pages (round 14b, fleet edits only, so no new airport or route): the two
   // new types (Citation Sovereign+, Piper M500) and the longest route each now flies, CRX189 KTYQ-St Thomas

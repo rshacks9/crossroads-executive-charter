@@ -37,17 +37,9 @@ export const DISCLAIMER =
   "Crossroads Executive & Charter is a fictional virtual airline for flight simulation. It is not a real air carrier or charter operator and is not affiliated with any real company.";
 
 export function Mark({ className = "wordmark__mark" }: { className?: string }) {
-  // Two straight routes crossing at an orange junction (matches the vAMSYS logo files in brand/).
+  // The small Tail Flash drawing keeps the slot and gem legible at the masthead's 34 px size.
   return (
-    <svg className={className} viewBox="0 0 44 44" aria-hidden="true">
-      <line x1="22" y1="5" x2="22" y2="39" stroke="#f2f5f6" strokeWidth="4.2" strokeLinecap="round" />
-      <line x1="5" y1="22" x2="39" y2="22" stroke="#e8703a" strokeWidth="4.2" strokeLinecap="round" />
-      <circle cx="22" cy="5" r="3.4" fill="#f2f5f6" />
-      <circle cx="22" cy="39" r="3.4" fill="#f2f5f6" />
-      <circle cx="5" cy="22" r="3.4" fill="#e8703a" />
-      <circle cx="39" cy="22" r="3.4" fill="#e8703a" />
-      <rect x="16.5" y="16.5" width="11" height="11" rx="1.5" transform="rotate(45 22 22)" fill="#e8703a" />
-    </svg>
+    <img className={className} src="brand/crossroads-mark.svg" width={34} height={34} alt="" aria-hidden="true" />
   );
 }
 
