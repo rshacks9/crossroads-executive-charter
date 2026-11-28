@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Crew, CrewRunway, Route, Snapshot } from "./data";
-import { formatDuration, formatNumber, formatWeight, hasFeature, loadCrew, routeDivision } from "./data";
+import { countsPublic, formatDuration, formatNumber, formatWeight, hasFeature, loadCrew, routeDivision } from "./data";
 import { FLEET_INFO, PEGASUS_URL, baseFor, pegasusDownload } from "./content";
 import { ExploreMap } from "./ExploreMap";
 import { divisionColor } from "./LiveMap";
@@ -520,7 +520,8 @@ export function TypePage({ snapshot, code }: PageProps & { code: string }) {
   const routes = useMemo(() => routesForType(snapshot, code), [snapshot, code]);
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const base = baseFor(code);
-  const desc = type ? `${type.name} (${code}) at Crossroads: ${info?.role ?? "fleet type"}, based ${base}, ${routes.length} routes${info ? `, ${formatNumber(info.range_nm)} nm planning range` : ""}.` : "";
+  // A link preview carries no route count until the schedule has read back from vAMSYS.
+  const desc = type ? `${type.name} (${code}) at Crossroads: ${info?.role ?? "fleet type"}, based ${base}${countsPublic(snapshot) ? `, ${routes.length} routes` : ""}${info ? `, ${formatNumber(info.range_nm)} nm planning range` : ""}.` : "";
   useEffect(() => {
     if (type) setMeta(`${type.name} · Fleet · ${SITE}`, desc);
   }, [type, desc]);

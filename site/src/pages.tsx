@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { AirlineEvent, Division, FleetType, LiveFlight, Rank, Route, Snapshot } from "./data";
 import {
   POINT_TO_POINT,
+  countsPublic,
   filterRoutes,
   formatCompact,
   formatDate,
@@ -14,9 +15,7 @@ import {
   networkFacts,
   payloadTonnes,
   progressPercent,
-  routeBase,
   routeInDivision,
-  schedulePlanned,
   undatedRoutes,
 } from "./data";
 import { Ago } from "./clock";
@@ -311,9 +310,10 @@ function airframes(snapshot: Snapshot): number {
 export const NO_FLIGHTS_YET = "No flights logged yet on the new airline. The first ones will appear here.";
 
 /**
- * The home hero's sentence. Route counts are counted from routes with no end date, phrased across
- * countries and territories (never "from Indianapolis": many routes touch neither base), and called the
- * planned schedule until it has been compared with vAMSYS.
+ * The home hero's sentence. Until the schedule has been compared with vAMSYS it is the planned schedule
+ * and states no count (counts are claimed only once they read back). After that, route counts are
+ * counted from routes with no end date, phrased across countries and territories (never "from
+ * Indianapolis": many routes touch neither base).
  */
 export function heroPitch(snapshot: Snapshot): string {
   const facts = networkFacts(snapshot);
@@ -321,9 +321,9 @@ export function heroPitch(snapshot: Snapshot): string {
   const where = `${facts.routes} routes across ${facts.countries} countries and territories`;
   const based = baseList.length ? `, based at ${countWords(baseList.length, "Indianapolis airport", "Indianapolis airports")}` : "";
   const lead = "From the four-seat Citation Mustang to a 150-seat executive A380 and the 777F";
-  return schedulePlanned(snapshot)
-    ? `${lead}: the planned schedule has ${facts.aircraftTypes} aircraft types and ${where}${based}, on one career path.`
-    : `${lead}: ${facts.aircraftTypes} aircraft types, ${where}${based}, and one career path.`;
+  return countsPublic(snapshot)
+    ? `${lead}: ${facts.aircraftTypes} aircraft types, ${where}${based}, and one career path.`
+    : `${lead}: the planned schedule for our new vAMSYS airline${based}, on one career path.`;
 }
 
 /**
@@ -382,7 +382,7 @@ export function HomePage({ snapshot }: PageProps) {
                   <div key={icao} className="hero__base">
                     <strong>{icao}</strong>
                     <span>{airport?.name ?? icao}</span>
-                    <span className="hero__base-facts">{types} types based here · {routes} routes</span>
+                    {countsPublic(snapshot) ? <span className="hero__base-facts">{types} types based here · {routes} routes</span> : null}
                   </div>
                 );
               })}
@@ -392,14 +392,17 @@ export function HomePage({ snapshot }: PageProps) {
         </div>
       </section>
 
+      {/* Network counts only once the schedule has read back from vAMSYS; airline statistics whenever vAMSYS sends them. */}
+      {all || countsPublic(snapshot) ? (
       <section className="stats" aria-label={all ? "Airline statistics from vAMSYS" : "Network at a glance"}>
         <div className="stats__inner">
           {all ? (
             <>
-              <div className="stat"><span className="stat__value">{formatCompact(all.flights)}</span><span className="stat__label">Flights flown</span></div>
-              <div className="stat"><span className="stat__value">{formatCompact(all.flight_hours)}</span><span className="stat__label">Flight hours</span></div>
+              {/* Flight statistics only while the gate is open (other pilots outnumber the founder). The all-time hours figure stays hidden: it may include transfer hours. */}
+              <div className="stat"><span className="stat__value">{formatCompact(all.flights)}</span><span className="stat__label">Flights, all time</span></div>
+              <div className="stat"><span className="stat__value">{formatNumber(snapshot.activity?.flights_30d ?? month?.flights ?? null)}</span><span className="stat__label">Flights, last 30 days</span></div>
+              <div className="stat"><span className="stat__value">{formatNumber(snapshot.activity?.hours_30d ?? null)}</span><span className="stat__label">Hours, last 30 days</span></div>
               <div className="stat"><span className="stat__value">{formatCompact(all.passengers)}</span><span className="stat__label">Passengers carried</span></div>
-              <div className="stat"><span className="stat__value">{formatNumber(month?.flights ?? null)}</span><span className="stat__label">Flights, last 30 days</span></div>
               <div className="stat"><span className="stat__value">{all.average_landing_rate != null ? `${Math.abs(Math.round(all.average_landing_rate))}` : "—"}</span><span className="stat__label">Avg landing, fpm</span></div>
             </>
           ) : (
@@ -414,6 +417,7 @@ export function HomePage({ snapshot }: PageProps) {
         </div>
         <p className="stats__source">{all ? "Statistics from vAMSYS, updated with every sync." : "Counted from the published schedule. Flight statistics appear once live vAMSYS data is connected."}</p>
       </section>
+      ) : null}
 
       <section className="page">
         <SectionHead eyebrow="Why Crossroads" title="An airline built like a real charter operator" />
@@ -424,7 +428,7 @@ export function HomePage({ snapshot }: PageProps) {
           </li>
           <li>
             <h3>Business jet to freighter</h3>
-            <p>{`${facts.aircraftTypes} types${divisionCount ? ` across ${countWords(divisionCount, "division", "divisions")}` : ""} on one schedule.`} {rangeLine(snapshot)}</p>
+            <p>{`${countsPublic(snapshot) ? `${facts.aircraftTypes} types` : "Business jets, airliners and freighters"}${divisionCount ? ` across ${countWords(divisionCount, "division", "divisions")}` : ""} on one schedule.`} {rangeLine(snapshot)}</p>
           </li>
           <li>
             <h3>A career you can see</h3>
@@ -439,7 +443,7 @@ export function HomePage({ snapshot }: PageProps) {
 
       {airline.divisions.length ? (
         <section className="page">
-          <SectionHead eyebrow={capital(countWords(divisionCount, "division", "divisions"))} title="Pick your flying" intro={`Every pilot can fly every division. Each route only offers the aircraft that suit it. Divisions share routes, so the counts add up to more than ${total}.`} action={{ href: "#/services", label: "Divisions and services" }} />
+          <SectionHead eyebrow={capital(countWords(divisionCount, "division", "divisions"))} title="Pick your flying" intro={`Every pilot can fly every division. Each route only offers the aircraft that suit it.${countsPublic(snapshot) ? ` Divisions share routes, so the counts add up to more than ${total}.` : ""}`} action={{ href: "#/services", label: "Divisions and services" }} />
           <ul className="division-grid">
             {airline.divisions.map((division, i) => {
               const types = fleet.filter((f) => division.fleets.includes(f.code));
@@ -447,7 +451,7 @@ export function HomePage({ snapshot }: PageProps) {
               const service = SERVICES.find((s) => s.division === division.name);
               return (
                 <li key={division.name} className="division" style={{ ["--accent" as string]: divisionColor(i) }}>
-                  <p className="division__base">{divisionBaseLabel(division, fleet)} · {routeCount} of {total} routes</p>
+                  <p className="division__base">{divisionBaseLabel(division, fleet)}{countsPublic(snapshot) ? ` · ${routeCount} of ${total} routes` : ""}</p>
                   <h3>{division.name}</h3>
                   {division.summary ? <p className="division__summary">{division.summary}</p> : null}
                   <p className="division__types">{types.map((t) => <span key={t.code} className="chip">{shortName(t.name)}</span>)}</p>
@@ -774,7 +778,7 @@ export function FleetPage({ snapshot }: PageProps) {
 export function RoutesPage({ snapshot }: PageProps) {
   const divisions = snapshot.airline.divisions;
   const baseList = bases(snapshot);
-  const based = snapshot.routes.filter((r) => routeBase(r, baseList) !== "").length;
+  const facts = networkFacts(snapshot);
   const [query, setQuery] = useState("");
   const [type, setType] = useState(() => {
     const wanted = hashParam("type");
@@ -816,7 +820,7 @@ export function RoutesPage({ snapshot }: PageProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Route explorer" title={`${snapshot.routes.length} routes, ${based} of them to or from Indianapolis`} lede="Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time, the aircraft that fly it and a booking link. Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." />
+      <PageHeader eyebrow="Route explorer" title={countsPublic(snapshot) ? `${facts.routes} routes across ${facts.countries} countries and territories` : "The planned Crossroads schedule"} lede="Choose any airport on the map or in the list to see its routes as great circles, then pick a route for distance, block time, the aircraft that fly it and a booking link. Every route can be booked in the vAMSYS pilot portal and has a Crew Tools briefing." />
       <section className="page">
         {divisions.length ? (
           <div className="chips" role="group" aria-label="Filter by division">
@@ -904,18 +908,18 @@ export function joinTitle(snapshot: Pick<Snapshot, "fleet">): string {
 }
 
 /**
- * The join page's lede. Counts come from the routes with no end date, phrased across countries and
- * territories and "based at" the bases (many routes touch neither base). Until the schedule has been
- * compared with what vAMSYS holds, it is the planned schedule, and nothing says "book".
+ * The join page's lede. Until the schedule has been compared with what vAMSYS holds, it is the planned
+ * schedule: no count, and nothing says "book". After that, counts come from the routes with no end date,
+ * phrased across countries and territories and "based at" the bases (many routes touch neither base).
  */
 export function joinLede(snapshot: Snapshot): string {
   const facts = networkFacts(snapshot);
   const baseList = bases(snapshot);
   const based = baseList.length ? `, based at ${countWords(baseList.length, "Indianapolis airport", "Indianapolis airports")}` : "";
   const counts = `${facts.aircraftTypes} aircraft types and ${facts.routes} routes across ${facts.countries} countries and territories${based}.`;
-  return schedulePlanned(snapshot)
-    ? `${FREE} The planned schedule for our new vAMSYS airline: ${counts}`
-    : `${FREE} ${counts} Book on vAMSYS, track with Pegasus.`;
+  return countsPublic(snapshot)
+    ? `${FREE} ${counts} Book on vAMSYS, track with Pegasus.`
+    : `${FREE} The planned schedule for our new vAMSYS airline${based}.`;
 }
 
 /** Shown until registration opens (registrationOpen). */
@@ -1001,14 +1005,15 @@ export function joinSteps(snapshot: Snapshot): JoinStep[] {
 }
 
 /**
- * FAQ answer: the types in every edition of MSFS 2024 (defaultSimTypes, the Standard edition's) and
- * how many routes they fly, counted from the schedule.
+ * FAQ answer: the types in every edition of MSFS 2024 (defaultSimTypes, the Standard edition's) and,
+ * once the schedule has read back from vAMSYS, how many routes they fly, counted from the schedule.
  */
 export function addOnAnswer(snapshot: Snapshot, defaults: FleetType[]): string {
   const names = listJoin(defaults.map((f) => shortName(f.name)));
   const routes = routesForTypes(snapshot, defaults).length;
   const one = defaults.length === 1;
-  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024 and ${one ? "flies" : "between them fly"} ${routes} of our ${networkFacts(snapshot).routes} routes. For every other type, the fleet page names the model we use, and any model of the same type works.`;
+  const flies = countsPublic(snapshot) ? ` and ${one ? "flies" : "between them fly"} ${routes} of our ${networkFacts(snapshot).routes} routes` : "";
+  return `Not to start. The ${names} ${one ? "comes" : "come"} with every edition of MSFS 2024${flies}. For every other type, the fleet page names the model we use, and any model of the same type works.`;
 }
 
 /** The suggested first flight (explore.ts firstFlight): the starter tour's first leg, from the schedule. */
@@ -1042,7 +1047,7 @@ export function DayOneCards({ snapshot }: PageProps) {
     cards.push(
       <li key="own" className="mini-card">
         <h3 className="h3">Fly what you own</h3>
-        <p>{`The ${listJoin(defaults.map((f) => shortName(f.name)))} ${one ? "comes" : "come"} with every edition of Microsoft Flight Simulator 2024, and ${one ? "it flies" : "between them they fly"} ${routesForTypes(snapshot, defaults).length} of our ${networkFacts(snapshot).routes} routes.`}{longitude ? " The Citation Longitude comes with the Premium Deluxe and Aviator editions." : ""}</p>
+        <p>{`The ${listJoin(defaults.map((f) => shortName(f.name)))} ${one ? "comes" : "come"} with every edition of Microsoft Flight Simulator 2024${countsPublic(snapshot) ? `, and ${one ? "it flies" : "between them they fly"} ${routesForTypes(snapshot, defaults).length} of our ${networkFacts(snapshot).routes} routes` : ""}.`}{longitude ? " The Citation Longitude comes with the Premium Deluxe and Aviator editions." : ""}</p>
       </li>,
     );
   }

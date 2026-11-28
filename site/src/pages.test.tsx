@@ -13,7 +13,7 @@ const { AUTOMATION_DISCLOSURE, AUTOMATION_LABEL, DISCORD_LABEL, DivisionDot, FIR
 const { AboutPage, HandbookPage, CareersPage, NewsPage, ServicesPage, groupFlightNote } = await import("./info");
 const { divisionColor, flightTitle, flightTooltip } = await import("./LiveMap");
 const { MORE_COUNTRIES, defaultSimTypes, destinationGroups, findRoute, firstFlight, networkStats, onwardLegs, routeHref, routeKey, routesForTypes, servedAirports, suggestFleet } = await import("./explore");
-const { firstWeekly, formatFeet, formatNumber, networkFacts, nextWeekly, payloadTonnes, routeBase, routeDivision, utcDayMonth, weatherBoard, weeklyTime } = await import("./data");
+const { firstWeekly, formatFeet, formatNumber, networkFacts, nextWeekly, payloadTonnes, routeDivision, utcDayMonth, weatherBoard, weeklyTime } = await import("./data");
 const { AirportWeather, Approach, CREW_DESCRIPTION, CrewError, CrewPage, NoWeather, WeatherBoard, crewTitle } = await import("./crew");
 const { DataError, Footer } = await import("./App");
 const { FLEET_INFO, KTYQ_JETS, KTYQ_TYPES, NEWS, SERVICES, SOP_RULES, TOURS, VATSIM_REMARKS, baseFor, pegasusDownload, rulesUrl, withGlex } = await import("./content");
@@ -34,8 +34,12 @@ describe("pages render from the snapshot", () => {
     const fleet = renderToString(<FleetPage snapshot={snapshot} />);
     expect(fleet).toContain('href="#/fleet/C750"');
     const routes = text(renderToString(<RoutesPage snapshot={snapshot} />));
-    const based = snapshot.routes.filter((r) => routeBase(r, bases(snapshot)) !== "").length;
-    expect(routes).toContain(`${snapshot.routes.length} routes, ${based} of them to or from Indianapolis`);
+    // The planned schedule states no count; once it reads back, the title counts the routes with no end date.
+    expect(routes).toContain("The planned Crossroads schedule");
+    const enteredRoutes = text(renderToString(<RoutesPage snapshot={{ ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } }} />));
+    const facts = networkFacts(snapshot);
+    expect(enteredRoutes).toContain(`${facts.routes} routes across ${facts.countries} countries and territories`);
+    expect(enteredRoutes).not.toMatch(/routes?[^.]{0,40}from (Indianapolis|KIND|KTYQ|two Indianapolis)/);
     expect(routes).toContain("Choose an airport");
   });
 
@@ -170,8 +174,13 @@ describe("pages render from the snapshot", () => {
     ]) expect(html).toContain('aria-label="Map legend"');
     const home = text(renderToString(<HomePage snapshot={snapshot} />));
     expect(home).toContain("Based KTYQ and KIND");
-    expect(home).toContain(`of ${total} routes`);
-    expect(home).toContain(`so the counts add up to more than ${total}`);
+    // Division route counts only once the schedule has read back from vAMSYS.
+    expect(home).not.toContain(`of ${total} routes`);
+    expect(home).not.toContain("so the counts add up to more than");
+    const enteredHome = text(renderToString(<HomePage snapshot={{ ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } }} />));
+    const undatedTotal = snapshot.routes.filter((r) => !r.end).length;
+    expect(enteredHome).toContain(`of ${undatedTotal} routes`);
+    expect(enteredHome).toContain(`so the counts add up to more than ${undatedTotal}`);
     expect(text(renderToString(<StatsPage snapshot={snapshot} />))).toContain(`add up to more than ${total} routes`);
   });
 
@@ -634,7 +643,7 @@ describe("texts follow the data", () => {
     expect([bases(snapshot).length, ladder.length, snapshot.airline.divisions.length]).toEqual([2, 6, 4]);
     const homeHtml = renderToString(<HomePage snapshot={snapshot} />);
     const home = text(homeHtml);
-    for (const phrase of ["Two bases, one airline", "Two airports, real logic", "Six ranks from Cadet to Chief Pilot, earned", "Four divisions Pick your flying", "types across four divisions on one schedule."]) expect(home).toContain(phrase);
+    for (const phrase of ["Two bases, one airline", "Two airports, real logic", "Six ranks from Cadet to Chief Pilot, earned", "Four divisions Pick your flying", "freighters across four divisions on one schedule."]) expect(home).toContain(phrase);
     expect(homeHtml).toContain('aria-label="Our two bases"');
     expect(text(renderToString(<CareersPage snapshot={snapshot} />))).toContain("Six ranks, earned with flight hours and accepted PIREPs.");
     expect(text(renderToString(<ServicesPage snapshot={snapshot} />))).toContain("Four kinds of flying, one airline");
@@ -653,7 +662,7 @@ describe("texts follow the data", () => {
     const all = pages.map(text).join(" ");
     for (const phrase of [
       "Three bases, one airline", "Three airports, real logic", "Four ranks from Cadet to Senior Captain, earned", "Three divisions Pick your flying",
-      "types across three divisions on one schedule.", "Four ranks, earned with flight hours", "Three kinds of flying, one airline",
+      "freighters across three divisions on one schedule.", "Four ranks, earned with flight hours", "Three kinds of flying, one airline",
       "Indianapolis, three airports", "All bases and point-to-point",
     ]) expect(all).toContain(phrase);
     expect(pages[0]).toContain('aria-label="Our three bases"');
@@ -665,8 +674,7 @@ describe("texts follow the data", () => {
     const none = [homeHtml0!, ...rest].map(text).join(" ");
     expect(none).not.toMatch(/\bzero\b/i);
     expect(homeHtml0).not.toContain("hero__panel");
-    const facts = networkFacts(snapshot);
-    expect(none).toContain(`${facts.routes} routes across ${facts.countries} countries and territories, on one career path.`);
+    expect(none).toContain("the planned schedule for our new vAMSYS airline, on one career path.");
     expect(none).toContain("Real airports, real logic");
     expect(none).toMatch(/\d+ destinations[.] Every airport Crossroads flies to/);
     expect(none).not.toMatch(/Indianapolis, \w+ airports?\b/);
@@ -688,17 +696,25 @@ describe("texts follow the data", () => {
     const baseList = bases(snapshot);
     const list = servedAirports(snapshot);
     const home = text(renderToString(<HomePage snapshot={snapshot} />));
+    const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } };
+    const enteredHome = text(renderToString(<HomePage snapshot={entered} />));
     for (const icao of baseList) {
       const routes = snapshot.routes.filter((r) => r.from === icao || r.to === icao).length;
       expect(list.find((a) => a.icao === icao)?.routes).toBe(routes);
-      expect(home).toContain(`${snapshot.fleet.filter((f) => baseFor(f.code) === icao).length} types based here · ${routes} routes`);
+      // The base panel counts only once the schedule has read back from vAMSYS.
+      expect(home).not.toContain("types based here");
+      expect(enteredHome).toContain(`${snapshot.fleet.filter((f) => baseFor(f.code) === icao).length} types based here · ${routes} routes`);
     }
-    // Never "routes from Indianapolis": many routes touch neither base. The count is the planned schedule's.
+    // The planned schedule states no count. Once it reads back, the counts never say "routes from
+    // Indianapolis": many routes touch neither base.
     const pitch = heroPitch(snapshot);
     expect(home).toContain(pitch);
-    expect(pitch).toContain(`the planned schedule has ${snapshot.fleet.length} aircraft types and ${networkFacts(snapshot).routes} routes across ${networkFacts(snapshot).countries} countries and territories, based at ${numberWord(baseList.length)} Indianapolis airports`);
-    expect(pitch).not.toMatch(/routes?[^.]{0,40}from (Indianapolis|KIND|KTYQ|two Indianapolis)|most of them/);
-    expect(heroPitch({ ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } })).not.toContain("planned");
+    expect(pitch).toContain(`the planned schedule for our new vAMSYS airline, based at ${numberWord(baseList.length)} Indianapolis airports, on one career path.`);
+    expect(pitch).not.toMatch(/\d[\d,]* (routes?|aircraft types?|countries)/);
+    const enteredPitch = heroPitch(entered);
+    expect(enteredPitch).toContain(`${snapshot.fleet.length} aircraft types, ${networkFacts(snapshot).routes} routes across ${networkFacts(snapshot).countries} countries and territories, based at ${numberWord(baseList.length)} Indianapolis airports`);
+    expect(enteredPitch).not.toMatch(/routes?[^.]{0,40}from (Indianapolis|KIND|KTYQ|two Indianapolis)|most of them/);
+    expect(enteredPitch).not.toContain("planned");
     const destinations = networkFacts(snapshot).destinations;
     expect(destinations).toBe(list.length - baseList.length);
     const page = text(renderToString(<DestinationsPage snapshot={snapshot} />));
@@ -720,9 +736,13 @@ describe("texts follow the data", () => {
     const page = renderToString(<StatsPage snapshot={snapshot} />);
     expect(page).toContain(`<dt>Countries and territories</dt><dd>${countries}</dd>`);
     expect(text(page)).toContain("International means at least one end outside the 50 states.");
-    const home = renderToString(<HomePage snapshot={{ ...snapshot, stats: { ...snapshot.stats, all_time: null } }} />);
+    // Home and About state the network counts only once the schedule has read back from vAMSYS.
+    const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" }, stats: { ...snapshot.stats, all_time: null } };
+    const home = renderToString(<HomePage snapshot={entered} />);
     expect(home).toContain(`<span class="stat__value">${countries}</span><span class="stat__label">Countries and territories</span>`);
-    expect(renderToString(<AboutPage snapshot={snapshot} />)).toContain(`<dt>Countries and territories</dt><dd>${countries}</dd>`);
+    expect(renderToString(<AboutPage snapshot={entered} />)).toContain(`<dt>Countries and territories</dt><dd>${countries}</dd>`);
+    expect(renderToString(<HomePage snapshot={snapshot} />)).not.toContain('class="stat__label"');
+    expect(renderToString(<AboutPage snapshot={snapshot} />)).not.toContain("<dt>Routes</dt>");
   });
 
   it("dates news day first with the month in full; the type table says 'Type code'", () => {
@@ -1116,10 +1136,11 @@ describe("joining", () => {
     expect(page).toContain(joinTitle(snapshot));
     const facts = networkFacts(snapshot);
     const lede = joinLede(snapshot);
-    expect(lede).toBe(`${FREE} The planned schedule for our new vAMSYS airline: ${facts.aircraftTypes} aircraft types and ${facts.routes} routes across ${facts.countries} countries and territories, based at two Indianapolis airports.`);
+    // No count until the schedule has read back from vAMSYS.
+    expect(lede).toBe(`${FREE} The planned schedule for our new vAMSYS airline, based at two Indianapolis airports.`);
     expect(lede).not.toMatch(/Book on vAMSYS|routes from/);
     const entered: Snapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } };
-    expect(joinLede(entered)).toContain("Book on vAMSYS, track with Pegasus.");
+    expect(joinLede(entered)).toBe(`${FREE} ${facts.aircraftTypes} aircraft types and ${facts.routes} routes across ${facts.countries} countries and territories, based at two Indianapolis airports. Book on vAMSYS, track with Pegasus.`);
     expect(joinTitle({ fleet: [] })).toBe("Fly charters from Indianapolis");
   });
 
@@ -1239,8 +1260,12 @@ describe("joining", () => {
     expect(count).toBeGreaterThan(0);
     expect(routesForTypes(snapshot, defaults)).toHaveLength(count);
     const page = text(renderToString(<PilotsPage snapshot={snapshot} />));
-    expect(page).toContain(`Do I need add-on aircraft? Not to start. The Citation CJ4 comes with every edition of MSFS 2024 and flies ${count} of our ${undated.length} routes.`);
-    expect(page).toContain(`Fly what you own The Citation CJ4 comes with every edition of Microsoft Flight Simulator 2024, and it flies ${count} of our ${undated.length} routes. The Citation Longitude comes with the Premium Deluxe and Aviator editions.`);
+    // The planned schedule names no route count; once it reads back, the counts come from the routes with no end date.
+    expect(page).toContain("Do I need add-on aircraft? Not to start. The Citation CJ4 comes with every edition of MSFS 2024. For every other type");
+    expect(page).toContain("Fly what you own The Citation CJ4 comes with every edition of Microsoft Flight Simulator 2024. The Citation Longitude comes with the Premium Deluxe and Aviator editions.");
+    const enteredPage = text(renderToString(<PilotsPage snapshot={{ ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" } }} />));
+    expect(enteredPage).toContain(`Do I need add-on aircraft? Not to start. The Citation CJ4 comes with every edition of MSFS 2024 and flies ${count} of our ${undated.length} routes.`);
+    expect(enteredPage).toContain(`Fly what you own The Citation CJ4 comes with every edition of Microsoft Flight Simulator 2024, and it flies ${count} of our ${undated.length} routes. The Citation Longitude comes with the Premium Deluxe and Aviator editions.`);
     expect(page).not.toMatch(/Longitude (comes|come) with every edition/);
     const none: Snapshot = { ...snapshot, airline: { ...snapshot.airline, sim_aircraft: {} } };
     const bare = text(renderToString(<PilotsPage snapshot={none} />));

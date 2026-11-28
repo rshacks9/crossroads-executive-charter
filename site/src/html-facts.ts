@@ -72,12 +72,12 @@ export function homeTitle(name?: string | null): string {
 /**
  * Search-result description of the site (the meta description of the home page). Kept within 160
  * characters. It invites pilots to join only while registration is open (join_url set). While the
- * schedule is planned (not yet compared with what vAMSYS holds), the counts are called a planned
- * schedule and nothing says the airline flies them.
+ * schedule is planned (not yet compared with what vAMSYS holds), it states no count and says the
+ * airline is forming: counts are claimed only once they have been read back.
  */
 export function siteDescription(counts: SiteCounts | null, open = false, planned = false): string {
-  const end = open ? "Join on vAMSYS." : planned ? (counts ? "Planned schedule." : "Forming on vAMSYS.") : "Flies on vAMSYS.";
-  if (!counts) {
+  const end = open ? "Join on vAMSYS." : planned ? "Forming on vAMSYS." : "Flies on vAMSYS.";
+  if (!counts || planned) {
     return `A fictional flight-sim virtual airline from Indianapolis: light jets to the A380 and 777F in executive, charter, sports and cargo divisions. ${end}`;
   }
   const types = digits(counts.types, "aircraft type", "aircraft types");
@@ -85,13 +85,13 @@ export function siteDescription(counts: SiteCounts | null, open = false, planned
   return `A fictional flight-sim virtual airline from Indianapolis: ${types}, from the Citation Mustang to the A380 and 777F, and ${routes}. ${end}`;
 }
 
-/** Shorter-sentence description for link previews (Open Graph: Discord, Reddit, Facebook). */
+/** Shorter-sentence description for link previews (Open Graph: Discord, Reddit, Facebook). No count while the schedule is planned. */
 export function socialDescription(counts: SiteCounts | null, planned = false): string {
-  if (!counts) {
+  if (!counts || planned) {
     return "Light jets to the A380 and 777F from Indianapolis: executive, charter, sports and cargo flying on one career path. A fictional virtual airline for flight simulation on vAMSYS.";
   }
   const bases = `${capital(numberWord(counts.bases))} Indianapolis ${plural(counts.bases, "base", "bases")}`;
-  const routes = `${digits(counts.routes, "route", "routes")}${planned ? " planned" : ""}`;
+  const routes = digits(counts.routes, "route", "routes");
   const divisions = `${numberWord(counts.divisions)} ${plural(counts.divisions, "division", "divisions")}`;
   return `Light jets to the A380 and 777F. ${bases}, ${routes}, ${divisions} and one career path. A fictional virtual airline for flight simulation on vAMSYS.`;
 }

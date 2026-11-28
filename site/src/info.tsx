@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { Rank, Snapshot } from "./data";
-import { firstWeekly, formatDuration, formatNumber, hasFeature, hashParam, routeInDivision, schedulePlanned, undatedRoutes, utcDayMonth, weeklyTime } from "./data";
+import { countsPublic, firstWeekly, formatDuration, formatNumber, hasFeature, hashParam, routeInDivision, schedulePlanned, undatedRoutes, utcDayMonth, weeklyTime } from "./data";
 import { COST_INDEX, FLEET_INFO, FLIGHT_NUMBER_BLOCKS, FUEL_POLICY, KTYQ_JETS, LANDING_RATES, NEWS, PEGASUS_URL, SERVICES, SOP_RULES, TOURS, VATSIM_REMARKS, baseFor, withGlex } from "./content";
 import type { Tour } from "./content";
 import { divisionBaseLabel, jumpTo, routeHref, typeHref } from "./explore";
@@ -411,9 +411,14 @@ export function AboutPage({ snapshot }: PageProps) {
                 <div><dt>Hub</dt><dd>Indianapolis (KTYQ + KIND)</dd></div>
                 {opened ? <div><dt>Opened</dt><dd>{opened}, on vAMSYS</dd></div> : null}
                 <div><dt>Divisions</dt><dd>{snapshot.airline.divisions.length}</dd></div>
-                <div><dt>Aircraft types</dt><dd>{snapshot.fleet.length}</dd></div>
-                <div><dt>Routes</dt><dd>{routes.length}</dd></div>
-                <div><dt>Countries and territories</dt><dd>{countries}</dd></div>
+                {/* Network counts only once the schedule has read back from vAMSYS. */}
+                {countsPublic(snapshot) ? (
+                  <>
+                    <div><dt>Aircraft types</dt><dd>{snapshot.fleet.length}</dd></div>
+                    <div><dt>Routes</dt><dd>{routes.length}</dd></div>
+                    <div><dt>Countries and territories</dt><dd>{countries}</dd></div>
+                  </>
+                ) : null}
                 <div><dt>Callsign</dt><dd>CRX · “Crossroads”</dd></div>
               </dl>
             </div>

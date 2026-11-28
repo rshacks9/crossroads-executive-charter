@@ -244,6 +244,15 @@ export function schedulePlanned(snapshot: Pick<Snapshot, "airline">): boolean {
   return snapshot.airline.schedule_status !== "entered";
 }
 
+/**
+ * Whether the site's copy and page heads may state network counts (routes, aircraft types, countries,
+ * destinations): only once the published schedule has been compared with the vAMSYS route export
+ * (schedule_status "entered"). Until then the planned schedule is shown, but no count is claimed.
+ */
+export function countsPublic(snapshot: Pick<Snapshot, "airline">): boolean {
+  return !schedulePlanned(snapshot);
+}
+
 export const SNAPSHOT_URL = "./data/snapshot.json";
 
 export function isSnapshot(value: unknown): value is Snapshot {

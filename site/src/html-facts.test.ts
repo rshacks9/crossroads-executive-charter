@@ -82,18 +82,19 @@ describe("wording", () => {
     // The build reads registration and the schedule status from the snapshot, as the pages do.
     expect(snapshot.airline.join_url).toBeNull();
     expect(snapshot.airline.schedule_status).toBe("planned");
-    expect(htmlFacts(snapshot).site_description).toMatch(/[.] Planned schedule[.]$/);
+    // A planned schedule (not yet compared with the vAMSYS route export) states no count at all.
+    expect(htmlFacts(snapshot).site_description).toMatch(/divisions[.] Forming on vAMSYS[.]$/);
     expect(htmlFacts(snapshot).site_description).not.toMatch(/Flies on vAMSYS/);
-    expect(htmlFacts(snapshot).social_description).toMatch(/\d routes? planned, /);
+    for (const text of [htmlFacts(snapshot).site_description, htmlFacts(snapshot).social_description]) expect(text).not.toMatch(TYPED_COUNT);
     const entered = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" as const } };
     expect(htmlFacts(entered).site_description).toMatch(/Flies on vAMSYS[.]$/);
-    expect(htmlFacts(entered).social_description).not.toContain("planned");
+    expect(htmlFacts(entered).site_description).toMatch(TYPED_COUNT);
+    expect(htmlFacts(entered).social_description).toMatch(TYPED_COUNT);
     const open = { ...snapshot, airline: { ...snapshot.airline, join_url: "https://vamsys.io/register/example" } };
     expect(htmlFacts(open).site_description).toMatch(/Join on vAMSYS[.]$/);
-    expect(siteDescription(counts, false, true)).toBe(
-      "A fictional flight-sim virtual airline from Indianapolis: 19 aircraft types, from the Citation Mustang to the A380 and 777F, and 310 routes. Planned schedule.",
-    );
+    expect(siteDescription(counts, false, true)).toBe(siteDescription(null, false, true));
     expect(siteDescription(null, false, true)).toMatch(/divisions[.] Forming on vAMSYS[.]$/);
+    expect(socialDescription(counts, true)).toBe(socialDescription(null));
     expect(socialDescription(counts)).toBe(
       "Light jets to the A380 and 777F. Two Indianapolis bases, 310 routes, four divisions and one career path. A fictional virtual airline for flight simulation on vAMSYS.",
     );
@@ -162,11 +163,20 @@ describe("the real index.html", () => {
     expect(built).not.toContain("{{");
     const title = /<title>([^<]*)<\/title>/.exec(built)?.[1];
     expect(title).toBe(escapeHtml(homeTitle(snapshot.airline.name)));
-    const description = /<meta name="description" content="([^"]*)"/.exec(built)?.[1] ?? "";
+    // The committed snapshot is the planned schedule, so its head states no count; once the schedule reads
+    // back ("entered"), the head carries the snapshot's own numbers.
+    expect(snapshot.airline.schedule_status).toBe("planned");
+    const plannedDescription = /<meta name="description" content="([^"]*)"/.exec(built)?.[1] ?? "";
+    expect(plannedDescription).not.toMatch(TYPED_COUNT);
+    expect(/<meta property="og:description" content="([^"]*)"/.exec(built)?.[1] ?? "").not.toMatch(TYPED_COUNT);
+    const enteredSnapshot = { ...snapshot, airline: { ...snapshot.airline, schedule_status: "entered" as const } };
+    const enteredHead = fillHtmlFacts(indexHtml, htmlFacts(enteredSnapshot));
+    const undatedCount = snapshot.routes.filter((r) => !r.end).length;
+    const description = /<meta name="description" content="([^"]*)"/.exec(enteredHead)?.[1] ?? "";
     expect(description).toContain(`${snapshot.fleet.length.toLocaleString("en-US")} aircraft type`);
-    expect(description).toContain(`${snapshot.routes.length.toLocaleString("en-US")} route`);
-    const social = /<meta property="og:description" content="([^"]*)"/.exec(built)?.[1] ?? "";
-    expect(social).toContain(`${snapshot.routes.length.toLocaleString("en-US")} route`);
+    expect(description).toContain(`${undatedCount.toLocaleString("en-US")} route`);
+    const social = /<meta property="og:description" content="([^"]*)"/.exec(enteredHead)?.[1] ?? "";
+    expect(social).toContain(`${undatedCount.toLocaleString("en-US")} route`);
     expect(social).toContain(`${numberWord(snapshot.airline.divisions.length)} division`);
   });
 
