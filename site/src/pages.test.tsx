@@ -325,9 +325,11 @@ describe("pages render from the snapshot", () => {
       for (const [, tag, attrs] of html.matchAll(/<(thead|tbody|tr|th|td)( [^>]*)?>/g)) expect(attrs ?? "", tag).toContain(`role="${roles[tag!]}"`);
     }
     // The home page's latest flights stack on phones too: four columns and the automation label are wider than a phone.
-    const wrap = home.indexOf('<div class="table-wrap table-wrap--compact"><table class="table table--compact" role="table"><caption class="visually-hidden">Latest flights</caption>');
+    const wrap = home.indexOf('<div class="table-wrap table-wrap--compact"');
     expect(wrap).toBeGreaterThan(-1);
     const latest = home.slice(wrap, home.indexOf("</table>", wrap));
+    expect(latest).toContain('tabindex="0" role="region" aria-label="Recent flights"');
+    expect(latest).toContain('<table class="table table--compact" role="table"><caption class="visually-hidden">Latest flights</caption>');
     for (const [, tag, attrs] of latest.matchAll(/<(thead|tbody|tr|th|td)( [^>]*)?>/g)) expect(attrs ?? "", tag).toContain(`role="${roles[tag!]}"`);
     expect([...latest.matchAll(/<td data-label="([^"]+)"/g)].map((m) => m[1])).toEqual(["Flight", "Route", "Aircraft", "Landing"]);
     expect(latest.match(/<td[ >]/g)).toHaveLength(4);
