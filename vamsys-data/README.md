@@ -1,5 +1,8 @@
 # vAMSYS setup record (airline CRX7489)
 
+This is the record of the first airline. The v2 route files are in `v2/`: `routes-v2.csv`, which the site
+preview is built from, and later `charters-v2.csv`. They hold type-code tokens, never vAMSYS IDs.
+
 Entered into Orwell on 2026-11-10.
 
 ## Operating rule
