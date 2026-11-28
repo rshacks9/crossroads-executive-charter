@@ -181,6 +181,14 @@ class GateTests(unittest.TestCase):
         old = [pirep(300 + n, "founder", hours_ago=24 * 40) for n in range(5)]
         self.assertEqual(self.gates(1, ["a", "b", "c"], extra=old)["gates"], {"stats": True, "leaderboard": True})
 
+    def test_an_incomplete_pirep_window_keeps_both_gates_closed(self):
+        pireps = [pirep(n, "founder") for n in range(1)] + [pirep(100 + n, p) for n, p in enumerate(["a", "b", "c", "a"])]
+        partial = build_snapshot(raw_with(pireps=pireps), SITE, now=NOW, source="vamsys", people=OWNER, unavailable=["pireps_window"])
+        self.assertEqual(partial["gates"], {"stats": False, "leaderboard": False})
+        self.assertIsNone(partial["leaderboard"])
+        self.assertEqual(partial["stats"], {"all_time": None, "last_30_days": None})
+        self.assertIn("pireps_window", partial["unavailable"])
+
     def test_closed_gates_hide_statistics_and_activity(self):
         closed = self.gates(5, ["a"])
         self.assertEqual(closed["stats"], {"all_time": None, "last_30_days": None})

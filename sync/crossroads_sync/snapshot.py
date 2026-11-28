@@ -858,6 +858,7 @@ def build_snapshot(
         raise ValueError(f"source must be one of {SOURCES}")
     if source != "vamsys":
         people = None
+    unavailable = list(unavailable)
     notes: set[str] = set()
     airports = _Airports(_dicts(raw.get("airports")))
     fleet, fleet_codes = _fleet(_dicts(raw.get("fleet")), raw.get("aircraft_by_fleet") or {})
@@ -873,6 +874,9 @@ def build_snapshot(
     window_days, min_other_pilots, max_rows = _leaderboard_settings(site)
     window = _window_pireps(_dicts(raw.get("pireps")), now, window_days)
     gates = _gates(window, people, min_other_pilots)
+    if "pireps_window" in unavailable:
+        # The PIREP read stopped at its page cap inside the window, so other pilots' share cannot be proven.
+        gates = {"stats": False, "leaderboard": False}
     stats = {"all_time": _stats(raw.get("stats_all_time")), "last_30_days": _stats(raw.get("stats_30_days"))}
     activity: dict[str, Any] = {"flights_30d": None, "hours_30d": None}
     if people is not None and not gates["stats"]:

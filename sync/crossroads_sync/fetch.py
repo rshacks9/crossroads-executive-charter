@@ -7,6 +7,8 @@ from typing import Any, Callable
 
 from vamsys.client import VamsysError
 
+from .snapshot import timestamp
+
 # Without these the site has nothing to show. A failure raises; the CLI then retries once, then
 # republishes the last good live snapshot or the preview when --fallback-preview is set (the deploy
 # workflow always sets it).
@@ -15,6 +17,12 @@ REQUIRED = ("fleet", "airports", "routes", "hubs", "ranks")
 OPTIONAL = ("stats_all_time", "stats_30_days", "flight_map", "events", "pireps")
 
 MAX_FLEETS_FOR_AIRCRAFT = 80
+# Accepted PIREPs are read page by page (newest first) until the statistics window is covered, at most
+# PIREP_MAX_PAGES pages of PIREP_PAGE_SIZE. When the cap is reached inside the window, the window may be
+# missing PIREPs: the fetch then lists PIREPS_WINDOW_INCOMPLETE, and the owner-filter gates stay closed.
+PIREP_PAGE_SIZE = 100
+PIREP_MAX_PAGES = 5
+PIREPS_WINDOW_INCOMPLETE = "pireps_window"
 
 # The shape of every field snapshot.py reads from a raw collection (snapshot.RAW_FIELDS). "id" must be a
 # whole number; "list" and "dict" must be that JSON type; "scalar" is a string, number, boolean or null;
@@ -99,7 +107,38 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_raw(client: Any, *, now: datetime, page_size: int = 100) -> tuple[dict[str, Any], list[str]]:
+def pireps_window(client: Any, *, now: datetime, days: int = 30, max_pages: int = PIREP_MAX_PAGES) -> tuple[list[Any], bool]:
+    """Accepted PIREPs, newest first, a page at a time, until the oldest PIREP on a page landed more than
+    ``days`` days ago, there is no next page, or ``max_pages`` pages have been read. Returns the PIREPs and
+    whether the window is complete (False when the page cap stopped the read inside the window). The date
+    filter of /pireps is not confirmed, so the stop rule reads the landing times it gets back. Pages follow
+    the same cursor contract as the client's collections (meta.next_cursor, page[cursor])."""
+    since = (now - timedelta(days=days)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    items: list[Any] = []
+    cursor: str | None = None
+    seen: set[str] = set()
+    for _page in range(max_pages):
+        query: dict[str, Any] = {"filter[status]": "accepted", "sort": "-id", "page[size]": PIREP_PAGE_SIZE}
+        if cursor is not None:
+            query["page[cursor]"] = cursor
+        payload = client.get_json("/pireps", query)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list):
+            raise PayloadShapeError("pireps")
+        items.extend(data)
+        landed = [t for t in (timestamp(p.get("landing_time")) or timestamp(p.get("on_blocks_time")) for p in data if isinstance(p, dict)) if t]
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        next_cursor = meta.get("next_cursor")
+        if (landed and min(landed) < since) or next_cursor is None:
+            return items, True
+        if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen:
+            raise PayloadShapeError("pireps")
+        seen.add(next_cursor)
+        cursor = next_cursor
+    return items, False
+
+
+def fetch_raw(client: Any, *, now: datetime, page_size: int = 100, window_days: int = 30) -> tuple[dict[str, Any], list[str]]:
     page = {"page[size]": page_size}
     calls: dict[str, Callable[[], Any]] = {
         "fleet": lambda: client.get_collection("/fleet", page),
@@ -115,14 +154,19 @@ def fetch_raw(client: Any, *, now: datetime, page_size: int = 100) -> tuple[dict
         ),
         "flight_map": lambda: client.get_json("/flight-map"),
         "events": lambda: client.get_collection("/activities/events", {"page[size]": 50}),
-        # One page of the newest accepted PIREPs is enough for "recent flights".
-        "pireps": lambda: (client.get_json("/pireps", {"filter[status]": "accepted", "sort": "-id", "page[size]": 25}) or {}).get("data"),
+        # Accepted PIREPs back to the start of the statistics window: the latest flights, the gates and
+        # the leaderboard all read them.
+        "pireps": lambda: pireps_window(client, now=now, days=window_days),
     }
     raw: dict[str, Any] = {}
     unavailable: list[str] = []
     for name, call in calls.items():
         try:
             raw[name] = call()
+            if name == "pireps":
+                raw[name], complete = raw[name]
+                if not complete:
+                    unavailable.append(PIREPS_WINDOW_INCOMPLETE)
         except VamsysError:
             if name in REQUIRED:
                 raise

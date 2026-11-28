@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from crossroads_sync.__main__ import live_gap, main, retryable
-from crossroads_sync.fetch import FIELD_SHAPES, PayloadShapeError, fetch_raw, validate_raw
+from crossroads_sync.fetch import FIELD_SHAPES, PIREPS_WINDOW_INCOMPLETE, PayloadShapeError, fetch_raw, pireps_window, validate_raw
 from crossroads_sync.snapshot import RAW_FIELDS, SnapshotInvalid, build_snapshot, validate_snapshot
 from vamsys.client import ResponseError, TransportError
 
@@ -41,6 +41,27 @@ class FakeClient:
         return {"data": []}
 
 
+class PirepPager:
+    """GET /pireps in pages of fictional accepted PIREPs, newest first, one landing per ``step_h`` hours."""
+
+    def __init__(self, pages: int, per_page: int = 3, step_h: float = 24.0, last_has_next: bool = False):
+        self.pages, self.per_page, self.step_h, self.last_has_next = pages, per_page, step_h, last_has_next
+        self.queries: list[dict] = []
+
+    def get_json(self, path, query=None):
+        assert path == "/pireps"
+        query = dict(query or {})
+        self.queries.append(query)
+        page = int(str(query.get("page[cursor]", "c0"))[1:])
+        data = []
+        for n in range(self.per_page):
+            index = page * self.per_page + n
+            landed = NOW - timedelta(hours=self.step_h * index + 1)
+            data.append({"id": 50000 - index, "status": "accepted", "landing_time": landed.strftime("%Y-%m-%dT%H:%M:%SZ")})
+        more = page + 1 < self.pages or self.last_has_next
+        return {"data": data, "links": [], "meta": {"next_cursor": f"c{page + 1}" if more else None}}
+
+
 class FetchTests(unittest.TestCase):
     def test_reads_expected_endpoints_with_get_only_client(self):
         client = FakeClient()
@@ -55,6 +76,49 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(pireps_query["filter[status]"], "accepted")
         stats_queries = [q for p, q in client.calls if p == "/statistics/airline"]
         self.assertEqual(stats_queries[1]["from"], "2026-10-11T18:00:00Z")
+
+    def test_pireps_window_stops_at_the_window_or_the_page_cap(self):
+        # Three a day: the third page reaches PIREPs older than 30 days, so the read stops there.
+        pager = PirepPager(pages=9, per_page=40, step_h=8)
+        items, complete = pireps_window(pager, now=NOW, days=30)
+        self.assertTrue(complete)
+        self.assertEqual(len(pager.queries), 3)
+        self.assertEqual(len(items), 120)
+        self.assertEqual(pager.queries[0]["filter[status]"], "accepted")
+        self.assertNotIn("page[cursor]", pager.queries[0])
+        self.assertEqual(pager.queries[1]["page[cursor]"], "c1")
+        # A last page with no next cursor ends the read as complete.
+        items, complete = pireps_window(PirepPager(pages=2, per_page=3, step_h=1), now=NOW, days=30)
+        self.assertEqual((len(items), complete), (6, True))
+        # Busy airline: five pages of 100 all inside the window, more to come. The window is incomplete.
+        busy = PirepPager(pages=9, per_page=100, step_h=0.1)
+        items, complete = pireps_window(busy, now=NOW, days=30)
+        self.assertEqual((len(items), complete, len(busy.queries)), (500, False, 5))
+
+    def test_pireps_window_rejects_odd_pages(self):
+        class Odd:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def get_json(self, path, query=None):
+                return self.payload
+
+        for payload in ({"data": {}}, {"meta": {}}, ["x"], {"data": [], "meta": {"next_cursor": 7}}):
+            with self.assertRaises(PayloadShapeError):
+                pireps_window(Odd(payload), now=NOW)
+        with self.assertRaises(PayloadShapeError):  # a repeated cursor never loops
+            pireps_window(Odd({"data": [{"landing_time": "2026-11-10T17:00:00Z"}], "meta": {"next_cursor": "same"}}), now=NOW)
+
+    def test_an_incomplete_pirep_window_is_listed(self):
+        busy = PirepPager(pages=9, per_page=100, step_h=0.1)
+
+        class Busy(FakeClient):
+            def get_json(self, path, query=None):
+                return busy.get_json(path, query) if path == "/pireps" else super().get_json(path, query)
+
+        raw, unavailable = fetch_raw(Busy(), now=NOW)
+        self.assertIn(PIREPS_WINDOW_INCOMPLETE, unavailable)
+        self.assertEqual(len(raw["pireps"]), 500)
 
     def test_optional_failure_degrades(self):
         raw, unavailable = fetch_raw(FakeClient(fail={"/flight-map", "/activities/events"}), now=NOW)

@@ -72,12 +72,14 @@ def run_live(site: dict[str, Any], now: datetime) -> tuple[dict[str, Any], list[
     from vamsys.official import BASE_URL
 
     from .fetch import fetch_raw
+    from .snapshot import _leaderboard_settings
 
     env = dict(os.environ)
     env.setdefault("VAMSYS_BASE_URL", BASE_URL)
     client = VamsysClient(ClientConfig.from_env(env))
     page_size = int(env.get("CROSSROADS_PAGE_SIZE", "100"))
-    return fetch_raw(client, now=now, page_size=page_size)
+    window_days, _min_other_pilots, _max_rows = _leaderboard_settings(site)
+    return fetch_raw(client, now=now, page_size=page_size, window_days=window_days)
 
 
 def live_gap(snapshot: dict[str, Any], site: dict[str, Any], expected: dict[str, Any]) -> str | None:
