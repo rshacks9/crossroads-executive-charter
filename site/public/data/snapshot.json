@@ -1,7 +1,7 @@
 {
  "schema": "crossroads-public/2",
  "source": "preview",
- "generated_at": "2026-11-28T17:55:54Z",
+ "generated_at": "2026-11-28T20:25:24Z",
  "unavailable": [],
  "airline": {
   "divisions": [
@@ -85,7 +85,7 @@
   "tagline": "Executive and charter flying from the Crossroads of America.",
   "join_url": null,
   "pilot_login_url": null,
-  "discord_url": null,
+  "discord_url": "https://discord.gg/4vQzCWrFD",
   "contact_email": null,
   "group_flight": {
    "weekday": "Sunday",
