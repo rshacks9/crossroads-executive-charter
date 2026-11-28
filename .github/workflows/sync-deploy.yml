@@ -78,7 +78,10 @@ jobs:
         with:
           path: site/dist
 
+  # Only main deploys. A manual "Run workflow" on another branch still builds and tests it, but never
+  # publishes it.
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

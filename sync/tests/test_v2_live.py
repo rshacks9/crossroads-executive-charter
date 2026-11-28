@@ -23,7 +23,7 @@ CONFIG = ROOT.parent / "site.config.json"
 SITE = json.loads(CONFIG.read_text(encoding="utf-8"))
 PREVIEW = json.loads((ROOT / "crossroads_sync" / "preview_raw.json").read_text(encoding="utf-8"))
 NOW = datetime(2026, 12, 10, 18, 0, tzinfo=timezone.utc)
-OWNER = People(owner=["CRX0001", "FOUNDER"], opt_in=["CRX0042"])
+OWNER = People(owner=["OWNER-A", "FOUNDER"], opt_in=["CRX0042"])
 
 
 def iso(moment: datetime) -> str:
@@ -96,6 +96,34 @@ class CharterBoardTests(unittest.TestCase):
         self.assertEqual([c["callsign"] for c in snapshot["charters"]], ["CRX1005", "CRX1001", "CRX1002"])
         validate_snapshot(snapshot)
 
+    def test_an_empty_leg_with_both_board_tags_is_an_empty_leg_whatever_their_order(self):
+        # The board rows built for vAMSYS give every empty leg both tags, the charter tag first.
+        snapshot = self.snapshot(
+            self.route(1, ["executive", "charter-board", "rated-lcj"], start="2026-12-10", end="2026-12-13",
+                       remarks="CHARTER BOARD (fictional): a racing team's engineers, 12 passengers (story only)."),
+            self.route(2, ["executive", "charter-board", "empty-leg", "rated-lcj"], start="2026-12-10", end="2026-12-14",
+                       remarks="EMPTY LEG (fictional): positions the aircraft for charter CRX1001. No passengers or cargo."),
+            self.route(3, ["Empty-Leg", "Charter-Board"], start="2026-12-10", end="2026-12-14"),
+        )
+        kinds = {c["callsign"]: c["kind"] for c in snapshot["charters"]}
+        self.assertEqual(kinds, {"CRX1001": "charter", "CRX1002": "empty_leg", "CRX1003": "empty_leg"})
+        remarks = {c["callsign"]: c["remarks"] for c in snapshot["charters"]}
+        # The remark's own label goes: the site writes "Fictional client:" before a charter's remark.
+        self.assertEqual(remarks["CRX1001"], "a racing team's engineers, 12 passengers (story only).")
+        self.assertEqual(remarks["CRX1002"], "positions the aircraft for charter CRX1001. No passengers or cargo.")
+        self.assertIsNone(remarks["CRX1003"])
+        self.assertNotIn("(fictional):", json.dumps(snapshot))
+        validate_snapshot(snapshot)
+
+    def test_a_hidden_fleet_leaves_route_types_too(self):
+        raw = copy.deepcopy(PREVIEW)
+        hidden = raw["fleet"][0]
+        hidden["hide_in_phoenix"] = True
+        self.assertTrue(any(hidden["id"] in r["fleet_ids"] for r in raw["routes"]), "the test hides a type that flies")
+        snapshot = build_snapshot(raw, SITE, now=NOW, source="preview")
+        self.assertNotIn(hidden["code"], [f["code"] for f in snapshot["fleet"]])
+        self.assertFalse(any(hidden["code"] in r["types"] for r in snapshot["routes"]))
+
     def test_remarks_are_cut_to_200_characters_and_the_global_6000_follows_its_flag(self):
         glex_id = 99
         raw = copy.deepcopy(PREVIEW)
@@ -152,7 +180,7 @@ class OwnerFilterTests(unittest.TestCase):
         self.assertEqual(len(snapshot["recent_flights"]), 1)
 
     def test_the_owner_identities_never_reach_the_snapshot(self):
-        raw = raw_with(pireps=[pirep(1, "founder"), pirep(2, "crx0001")], live=[live_item("FOUNDER", 4)])
+        raw = raw_with(pireps=[pirep(1, "founder"), pirep(2, "owner-a")], live=[live_item("FOUNDER", 4)])
         snapshot = live(raw)
         published = json.dumps(snapshot).upper()
         for token in OWNER.owner:
@@ -252,16 +280,18 @@ class IdentityTokenTests(unittest.TestCase):
             return code, stdout.getvalue(), stderr.getvalue(), json.loads(out.read_text(encoding="utf-8"))
 
     def test_no_identity_token_is_printed_and_each_is_masked_in_actions(self):
-        tokens = {"CROSSROADS_OWNER_PILOTS": "CRX0001, founder", "CROSSROADS_LEADERBOARD_OPT_IN": "CRX0042,jsmith"}
+        tokens = {"CROSSROADS_OWNER_PILOTS": "Owner-A, founder", "CROSSROADS_LEADERBOARD_OPT_IN": "CRX0042,jsmith"}
         for actions in (False, True):
             with self.subTest(actions=actions):
                 code, stdout, stderr, document = self.run_live_cli({**tokens, **({"GITHUB_ACTIONS": "true"} if actions else {})})
                 self.assertEqual(code, 0)
                 self.assertEqual(document["source"], "vamsys")
                 masks = [line for line in stdout.splitlines() if line.startswith("::add-mask::")]
-                self.assertEqual(sorted(masks), sorted(f"::add-mask::{t}" for t in ("CRX0001", "FOUNDER", "CRX0042", "JSMITH")) if actions else [])
+                # Each token as written and in upper and lower case: a mask matches its exact text.
+                forms = ("Owner-A", "OWNER-A", "owner-a", "founder", "FOUNDER", "CRX0042", "crx0042", "jsmith", "JSMITH")
+                self.assertEqual(sorted(masks), sorted(f"::add-mask::{t}" for t in forms) if actions else [])
                 rest = "\n".join(line for line in (stdout + stderr).splitlines() if not line.startswith("::add-mask::")).upper()
-                for token in ("CRX0001", "FOUNDER", "CRX0042", "JSMITH"):
+                for token in ("OWNER-A", "FOUNDER", "CRX0042", "JSMITH"):
                     self.assertNotIn(token, rest)
                 self.assertNotIn("FOUNDER", json.dumps(document).upper())
 
@@ -273,8 +303,8 @@ class IdentityTokenTests(unittest.TestCase):
         self.assertEqual(document["gates"], {"stats": False, "leaderboard": False})
 
     def test_opt_in_tokens_that_are_not_pilot_ids_are_discarded(self):
-        people = people_from_env({"CROSSROADS_OWNER_PILOTS": " crx0001 ,", "CROSSROADS_LEADERBOARD_OPT_IN": "crx0042, jsmith,,"}, SITE)
-        self.assertEqual((people.owner, people.opt_in), ({"CRX0001"}, {"CRX0042"}))
+        people = people_from_env({"CROSSROADS_OWNER_PILOTS": " owner-a ,", "CROSSROADS_LEADERBOARD_OPT_IN": "crx0042, jsmith,,"}, SITE)
+        self.assertEqual((people.owner, people.opt_in), ({"OWNER-A"}, {"CRX0042"}))
 
 
 if __name__ == "__main__":

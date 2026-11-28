@@ -241,17 +241,23 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual((code, document["source"]), (0, "preview"))
         self.assertIn("category=SnapshotInvalid", stderr)
 
-    def test_bug_in_our_code_still_fails(self):
+    def test_bug_in_our_code_still_fails_and_prints_only_its_class(self):
         real = build_snapshot
         for error in (RuntimeError, TypeError, KeyError):
             def broken(raw, site, **kwargs):
                 if kwargs.get("source") == "vamsys":
-                    raise error("bug")
+                    # A message that echoes a payload value (a fictional username) must never be printed.
+                    raise error("bug near pilot-zz9")
                 return real(raw, site, **kwargs)
 
             with self.subTest(error=error.__name__), mock.patch("crossroads_sync.__main__.build_snapshot", side_effect=broken):
-                with self.assertRaises(error):
-                    self.run_cli(run_live=lambda site, now: (PREVIEW_RAW, []))
+                code, document, stdout, stderr, sleep = self.run_cli(run_live=lambda site, now: (PREVIEW_RAW, []))
+                self.assertEqual(code, 3)
+                self.assertIsNone(document, "the previous snapshot stays in place")
+                self.assertIn(f"status=crash category={error.__name__}", stderr)
+                self.assertNotIn("pilot-zz9", stdout + stderr)
+                self.assertNotIn("Traceback", stdout + stderr)
+                sleep.assert_not_called()
 
     def test_transient_error_retried_once(self):
         calls = iter([TransportError("timed out"), (PREVIEW_RAW, [])])
@@ -262,8 +268,8 @@ class FallbackTests(unittest.TestCase):
                 raise item
             return item
 
-        # The owner list is set (fictional pilot ID), so the only warning possible is a fallback one.
-        code, document, stdout, stderr, sleep = self.run_cli(run_live=flaky, extra_env={"CROSSROADS_OWNER_PILOTS": "CRX0001"})
+        # The owner list is set (a fictional token), so the only warning possible is a fallback one.
+        code, document, stdout, stderr, sleep = self.run_cli(run_live=flaky, extra_env={"CROSSROADS_OWNER_PILOTS": "OWNER-A"})
         self.assertEqual((code, document["source"], document["fallback_since"]), (0, "vamsys", None))
         self.assertIn("status=ok source=vamsys", stdout)
         self.assertNotIn("::warning::", stderr)

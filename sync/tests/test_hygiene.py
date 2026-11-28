@@ -125,6 +125,21 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(step.count("secrets." + name), deploy.count("secrets." + name), name)
             self.assertEqual(deploy.count("secrets." + name), 1, name)
 
+    def test_g2_only_main_deploys(self):
+        # A manual run of the deploy workflow on another branch must build and test it, never publish it.
+        deploy = text_of(REPO / ".github" / "workflows" / "sync-deploy.yml")
+        job = deploy.split("\n  deploy:", 1)[1]
+        self.assertRegex(job.split("\n    steps:", 1)[0], r"\n    if: github[.]ref == 'refs/heads/main'\n")
+
+    def test_d2_no_pilot_id_of_the_founder(self):
+        # The founder's own pilot ID on the airline is the content of a repository secret (the owner list);
+        # test fixtures use fictional tokens instead. The first airline's public record keeps its history.
+        founder = re.compile(r"\b" + "CRX" + "0001" + r"\b", re.I)
+        for path in tracked("README.md", "site.config.json", "site/src", "site/tools", "sync", ".github"):
+            if path.suffix.lower() not in TEXT or not path.is_file():
+                continue
+            self.assertIsNone(founder.search(text_of(path)), f"{path.relative_to(REPO)} names the founder's pilot ID")
+
     def test_h_route_files_hold_type_tokens_only(self):
         folder = REPO / "vamsys-data" / "v2"
         with (folder / "routes-v2.csv").open(encoding="utf-8", newline="") as handle:

@@ -255,6 +255,42 @@ class BuilderTests(unittest.TestCase):
         shown = build_snapshot(raw, SITE, now=NOW, source="preview")["routes"][0]
         self.assertEqual((shown["start"], shown["end"]), ("2026-12-01T00:00:00Z", "2027-01-15T23:59:59Z"))
 
+    def test_service_days_take_names_in_any_case_and_packed_digits(self):
+        # The route import files write service days as "monday, tuesday, ..." or as packed digits ("1234567").
+        for days, expected in (("monday, Wednesday,FRIDAY", ["Monday", "Wednesday", "Friday"]),
+                               ("1357", ["Monday", "Wednesday", "Friday", "Sunday"]),
+                               ("1234567", list(build_preview.DAYS)),
+                               ("7,1,Monday", ["Monday", "Sunday"])):
+            with self.subTest(days=days):
+                self.assertEqual(self.build(self.row("CRX101", days=days))["routes"][0]["service_days"], expected)
+        for bad in ("Funday", "8", "0", "12a", "Mon"):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit):
+                self.build(self.row("CRX101", days=bad))
+
+    def test_board_empty_legs_carry_both_tags_and_stay_empty_legs(self):
+        # The board rows built for vAMSYS give every empty leg both tags, the charter tag first, and every
+        # remark its own "(fictional):" label, which the sync drops (the site writes "Fictional client:").
+        rows = (self.charter("CRX1001", tags='"executive, charter-board"',
+                             remark="CHARTER BOARD (fictional): a touring band, 9 passengers (story only)"),
+                self.charter("CRX1002", tags='"executive, charter-board, empty-leg"', kind="repositioning",
+                             origin="KTEB", destination="KTYQ",
+                             remark="EMPTY LEG (fictional): returns the aircraft to base after charter CRX1001. No passengers or cargo."))
+        raw = self.build(self.row("CRX101"), charters=self.CHARTER_HEADER + "".join(rows))
+        snapshot = build_snapshot(raw, SITE, now=NOW, source="preview")
+        self.assertEqual([(c["callsign"], c["kind"]) for c in snapshot["charters"]], [("CRX1001", "charter"), ("CRX1002", "empty_leg")])
+        self.assertEqual(snapshot["charters"][0]["remarks"], "a touring band, 9 passengers (story only)")
+        self.assertEqual(snapshot["charters"][1]["remarks"], "returns the aircraft to base after charter CRX1001. No passengers or cargo.")
+        self.assertEqual([r["callsign"] for r in snapshot["routes"]], ["CRX101"])
+
+    def test_every_preview_airport_is_listed_once_with_coordinates(self):
+        codes = [a[0] for a in build_preview.AIRPORTS]
+        self.assertEqual(len(codes), len(set(codes)))
+        for icao, iata, name, country, lat, lon, _base in build_preview.AIRPORTS:
+            self.assertRegex(icao, r"^[A-Z]{4}$")
+            self.assertTrue(iata is None or len(iata) == 3, icao)
+            self.assertTrue(name and country, icao)
+            self.assertTrue(-90 <= lat <= 90 and -180 <= lon <= 180, icao)
+
     def test_read_back_charters_reach_the_snapshot_through_the_window(self):
         rows = (self.charter("CRX1001"),
                 self.charter("CRX1002", tags="empty-leg", origin="KTEB", destination="KTYQ", remark=""),

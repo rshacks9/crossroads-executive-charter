@@ -57,9 +57,13 @@ _MONTH = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
 # dropped from the fleet, every route's types and every division, in live and preview data alike.
 GLEX = "GLEX"
 MAX_CHARTERS = 20
-# site.config.json charter_board.tags: the first tag marks a board charter, the second its empty leg.
+# site.config.json charter_board.tags: the first tag marks a board charter, the second its empty leg. Board
+# empty legs carry both tags, so the empty-leg tag decides, whatever the order of the route's tags.
 DEFAULT_CHARTER_TAGS = ("charter-board", "empty-leg")
 DEFAULT_LOOKAHEAD_H = 72
+# A board route's public remark opens with its own label ("CHARTER BOARD (fictional): ..." or "EMPTY LEG
+# (fictional): ..."). The site writes "Fictional client:" itself, so the label is dropped.
+_BOARD_LABEL = re.compile(r"^(?:charter[ -]board|empty[ -]leg)\s*[(]fictional[)]\s*:\s*", re.I)
 # site.config.json leaderboard: the statistics window, the leaderboard's pilot minimum and its rows.
 DEFAULT_WINDOW_DAYS = 30
 DEFAULT_MIN_OTHER_PILOTS = 3
@@ -387,9 +391,10 @@ def _fleet(raw_fleet: list[dict[str, Any]], aircraft_by_fleet: Mapping[Any, Any]
         fleet_code = code(item.get("code"))
         if identifier is None or fleet_code is None:
             continue
-        codes[identifier] = fleet_code
         if item.get("hide_in_phoenix") is True:
+            # A hidden fleet leaves route types and flights too, not only the fleet list.
             continue
+        codes[identifier] = fleet_code
         aircraft = _dicts(aircraft_by_fleet.get(identifier, aircraft_by_fleet.get(str(identifier))))
         visible = [plane for plane in aircraft if plane.get("hide_in_phoenix") is not True]
         registrations = sorted({reg for reg in (text(p.get("registration"), 12) for p in visible) if reg})
@@ -415,7 +420,8 @@ def _fleet(raw_fleet: list[dict[str, Any]], aircraft_by_fleet: Mapping[Any, Any]
 
 def charter_board(site: Mapping[str, Any]) -> tuple[dict[str, str], int]:
     """site.config.json charter_board: which route tag marks a board charter (the first tag) and which its
-    empty leg (the second), lower-cased, and how many hours ahead a charter is listed. Never published."""
+    empty leg (the second), lower-cased, and how many hours ahead a charter is listed. Never published.
+    A route with both tags is an empty leg (see ``_board_kind``)."""
     board = site.get("charter_board") if isinstance(site.get("charter_board"), dict) else {}
     tags = board.get("tags") if isinstance(board.get("tags"), list) else list(DEFAULT_CHARTER_TAGS)
     kinds: dict[str, str] = {}
@@ -423,6 +429,22 @@ def charter_board(site: Mapping[str, Any]) -> tuple[dict[str, str], int]:
         if isinstance(tag, str) and tag.strip():
             kinds[tag.strip().lower()] = kind
     return kinds, _bounded(board.get("lookahead_h"), 1, 24 * 14) or DEFAULT_LOOKAHEAD_H
+
+
+def _board_kind(raw_tags: list[Any], charter_kinds: Mapping[str, str]) -> str | None:
+    """The board kind of a route: empty_leg when it carries the empty-leg tag, else charter when it carries
+    the charter tag, else None. Decided by tag, never by the order the route lists its tags in: the
+    board's empty legs carry both tags ("executive, charter-board, empty-leg")."""
+    found = {charter_kinds[t.strip().lower()] for t in raw_tags if isinstance(t, str) and t.strip().lower() in charter_kinds}
+    if "empty_leg" in found:
+        return "empty_leg"
+    return "charter" if "charter" in found else None
+
+
+def _board_remark(value: Any) -> str | None:
+    """A board route's public remark without its own "CHARTER BOARD (fictional):" label."""
+    remark = plain_text(value, 200)
+    return (_BOARD_LABEL.sub("", remark, count=1) or None) if remark else None
 
 
 def _routes(
@@ -458,7 +480,7 @@ def _routes(
         days = [text(str(day), 12) for day in (item.get("service_days") or []) if isinstance(day, (str, int)) and not isinstance(day, bool)]
         raw_tags = item.get("tag") if isinstance(item.get("tag"), list) else []
         kind = item.get("type") if item.get("type") in ROUTE_KINDS else "scheduled"
-        board_kind = next((charter_kinds[t.strip().lower()] for t in raw_tags if isinstance(t, str) and t.strip().lower() in charter_kinds), None)
+        board_kind = _board_kind(raw_tags, charter_kinds)
         if board_kind is not None:
             # A board charter: listed only while open or opening within the look-ahead, never in "routes".
             if start is None or start <= soon:
@@ -475,7 +497,7 @@ def _routes(
                         "departure_time": text(item.get("departure_time"), 8),
                         "distance_nm": integer(item.get("flight_distance")),
                         # The public remark only (the fictional, generic client); internal remarks are never read.
-                        "remarks": plain_text(item.get("remarks"), 200),
+                        "remarks": _board_remark(item.get("remarks")),
                         "source": "route",
                     }
                 )

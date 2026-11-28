@@ -160,11 +160,34 @@ AIRPORTS = [  # icao, iata, name, country, lat, lon, base
     ("TJSJ", "SJU", "Luis Munoz Marin International", "Puerto Rico", 18.4394, -66.0018, False),
     # Update 11.
     ("KMVY", "MVY", "Martha's Vineyard", "United States", 41.3931, -70.6143, False),
-    # Round 13 (Orwell airport 907144). IATA code and coordinates from OurAirports (public domain).
+    # Round 13. IATA code and coordinates from OurAirports (public domain).
     ("KBAF", "BAF", "Westfield-Barnes Regional", "United States", 42.1578, -72.7156, False),
     # Round m5 (KIND-KDFW legs). Published airport reference point, rounded; UNVERIFIED until the
     # OurAirports data is fetched (KDFW has no runway rows yet, which the crew briefings tolerate).
     ("KDFW", "DFW", "Dallas/Fort Worth International", "United States", 32.8968, -97.0380, False),
+    # v2 network: the 19 airports of the new routes (no route in the route file uses them yet, so the
+    # snapshot does not list them). Coordinates from the OurAirports copy of 11 November 2026 (public
+    # domain), UNVERIFIED against the vAMSYS airport lookup until the route export is compared; no runway
+    # rows yet, which the crew briefings tolerate.
+    ("EKCH", "CPH", "Copenhagen Kastrup", "Denmark", 55.6179, 12.6560, False),
+    ("HECA", "CAI", "Cairo International", "Egypt", 30.1115, 31.3967, False),
+    ("KAGS", "AGS", "Augusta Regional (Bush Field)", "United States", 33.3699, -81.9645, False),
+    ("KATL", "ATL", "Atlanta Hartsfield-Jackson International", "United States", 33.6367, -84.4281, False),
+    ("KCLE", "CLE", "Cleveland Hopkins International", "United States", 41.4117, -81.8498, False),
+    ("KMKE", "MKE", "Milwaukee Mitchell International", "United States", 42.9472, -87.8966, False),
+    ("LEPA", "PMI", "Palma de Mallorca", "Spain", 39.5517, 2.7388, False),
+    ("LGAV", "ATH", "Athens International", "Greece", 37.9364, 23.9445, False),
+    ("LIRA", "CIA", "Rome Ciampino", "Italy", 41.7988, 12.5953, False),
+    ("LLBG", "TLV", "Tel Aviv Ben Gurion", "Israel", 32.0114, 34.8867, False),
+    ("LOWW", "VIE", "Vienna International", "Austria", 48.1103, 16.5697, False),
+    ("LPPT", "LIS", "Lisbon Humberto Delgado", "Portugal", 38.7813, -9.1359, False),
+    ("LSGS", "SIR", "Sion", "Switzerland", 46.2192, 7.3269, False),
+    ("LTBA", "ISL", "Istanbul Ataturk", "Turkey", 40.9719, 28.8237, False),
+    ("OJAI", "AMM", "Amman Queen Alia International", "Jordan", 31.7226, 35.9932, False),
+    ("OMDW", "DWC", "Dubai Al Maktoum International", "United Arab Emirates", 24.8962, 55.1624, False),
+    ("RJTT", "HND", "Tokyo Haneda", "Japan", 35.5497, 139.7870, False),
+    ("RKSS", "GMP", "Seoul Gimpo International", "South Korea", 37.5583, 126.7910, False),
+    ("VHHH", "HKG", "Hong Kong International", "Hong Kong", 22.3118, 113.9149, False),
 ]
 
 FLEETS = [  # seq, code, name, type, max_pax, max_cargo, unit, registrations, cruise_kt
@@ -262,15 +285,19 @@ def fleet_codes(row: dict[str, str], path: Path, column: str = "Fleet IDs") -> l
 
 
 def service_days(row: dict[str, str], path: Path) -> list[str]:
-    days = []
+    """Service days as weekday names, Monday first, each once. The cell lists, comma-separated, names in
+    any case ("monday, Tuesday"), digits 1 (Monday) to 7 (Sunday), or packed digits ("1357", as the
+    route import files write them). Anything else stops the build."""
+    names = {day.lower(): n for n, day in enumerate(DAYS)}
+    found: set[int] = set()
     for item in (d.strip() for d in (row.get("Service Days") or "").split(",") if d.strip()):
-        if item in DAYS:
-            days.append(item)
-        elif item in ("1", "2", "3", "4", "5", "6", "7"):
-            days.append(DAYS[int(item) - 1])
+        if item.lower() in names:
+            found.add(names[item.lower()])
+        elif all(c in "1234567" for c in item):
+            found.update(int(c) - 1 for c in item)
         else:
             raise SystemExit(f"{path.name}: {row['Callsign']} has service day {item!r}")
-    return days
+    return [DAYS[n] for n in sorted(found)]
 
 
 def checked(row: dict[str, str], column: str, pattern: re.Pattern[str], path: Path) -> str | None:

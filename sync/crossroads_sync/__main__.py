@@ -106,15 +106,22 @@ def live_gap(snapshot: dict[str, Any], site: dict[str, Any], expected: dict[str,
 
 def people_from_env(env: dict[str, str], site: dict[str, Any]) -> People:
     """The owner and opt-in lists from the environment (repository secrets in the deploy workflow). In
-    GitHub Actions every token is masked before anything else is printed: masking the whole secret
-    does not mask one token of it. Opt-in tokens that are not pilot IDs are discarded."""
+    GitHub Actions every token is masked before anything else is printed, as written and in upper and
+    lower case, because vAMSYS may spell a username either way and a mask matches its exact text:
+    masking the whole secret does not mask one token of it. Opt-in tokens that are not pilot IDs are
+    discarded."""
     def tokens(name: str) -> list[str]:
-        return [t.strip().upper() for t in env.get(name, "").split(",") if t.strip()]
+        return [t.strip() for t in env.get(name, "").split(",") if t.strip()]
 
     owner, opt_in = tokens("CROSSROADS_OWNER_PILOTS"), tokens("CROSSROADS_LEADERBOARD_OPT_IN")
     if env.get("GITHUB_ACTIONS") == "true":
+        masked: set[str] = set()
         for token in owner + opt_in:
-            print(f"::add-mask::{token}", flush=True)
+            for form in (token, token.upper(), token.lower()):
+                if form not in masked:
+                    masked.add(form)
+                    print(f"::add-mask::{form}", flush=True)
+    owner, opt_in = [t.upper() for t in owner], [t.upper() for t in opt_in]
     pattern = pilot_id_pattern(site)
     return People(owner, [t for t in opt_in if pattern is not None and pattern.match(t)])
 
@@ -235,46 +242,17 @@ def main(argv: list[str] | None = None) -> int:
         snapshot = build_snapshot(raw, site, now=now, source=source)
         validate_snapshot(snapshot)  # our own data: a failure here is a crash, not a fallback
     else:
-        from vamsys.client import VamsysError
-
-        from .fetch import PayloadShapeError
-
-        # Only vAMSYS problems fall back. Anything else (TypeError, KeyError, ...) is a bug in our code:
-        # the run fails, nothing deploys, and the previous site stays up.
-        fallback_errors = (VamsysError, PayloadShapeError, IncompleteLive, SnapshotInvalid)
-        people = people_from_env(dict(os.environ), site)  # masks every token before anything is printed
-        if not people.owner:
-            print("::warning::owner filter not configured; activity hidden", file=sys.stderr)
-        preview_raw = json.loads(PREVIEW_RAW.read_text(encoding="utf-8"))
-        expected = build_snapshot(preview_raw, site, now=now, source="preview")
-        error: BaseException | None = None
         try:
-            snapshot = live_attempt(site, now, expected, people)
-        except fallback_errors as first:
-            error = first
-            if retryable(first):
-                time.sleep(RETRY_DELAY_S)
-                try:
-                    snapshot, error = live_attempt(site, now, expected, people), None
-                except fallback_errors as second:
-                    error = second
-        if error is not None:
-            # Class name only: messages may echo status details we do not want in CI logs.
-            print(f"status=error category={type(error).__name__}", file=sys.stderr)
-            if not args.fallback_preview:
-                return 2
-            deployed = fetch_deployed(site)
-            reused = last_good(deployed, site, now, people)
-            if reused is not None:
-                print("::warning::live vAMSYS sync unavailable; republishing the last good live snapshot", file=sys.stderr)
-                snapshot, published = reused, "last_good"
-            else:
-                print("::warning::live vAMSYS sync unavailable; publishing the schedule preview", file=sys.stderr)
-                snapshot = build_snapshot(preview_raw, site, now=now, source="preview", unavailable=["vamsys"])
-                validate_snapshot(snapshot)
-            snapshot["fallback_since"] = previous_fallback_since(deployed) or _iso(now)
-        else:
-            published = "vamsys"
+            outcome = _live_or_fallback(site, now, args.fallback_preview)
+        except Exception as crash:
+            # A bug in our own code (TypeError, KeyError, ...): the run fails, nothing deploys and the
+            # previous site stays up. Class name only, never the message or a traceback: in live mode a
+            # message can echo payload values, such as a pilot's username, into the public run log.
+            print(f"status=crash category={type(crash).__name__}", file=sys.stderr)
+            return 3
+        if outcome is None:
+            return 2
+        snapshot, published = outcome
 
     write_atomic(args.output, snapshot)
 
@@ -301,6 +279,51 @@ def main(argv: list[str] | None = None) -> int:
         + f" crew={crew_status}"
     )
     return 0
+
+
+def _live_or_fallback(site: dict[str, Any], now: datetime, fallback_preview: bool) -> tuple[dict[str, Any], str] | None:
+    """Live mode: the live snapshot, or with ``fallback_preview`` the last good live snapshot or the
+    preview, with what was published. None when vAMSYS failed and no fallback was asked for."""
+    from vamsys.client import VamsysError
+
+    from .fetch import PayloadShapeError
+
+    # Only vAMSYS problems fall back. Anything else (TypeError, KeyError, ...) is a bug in our code and
+    # propagates to main(), which fails the run.
+    fallback_errors = (VamsysError, PayloadShapeError, IncompleteLive, SnapshotInvalid)
+    people = people_from_env(dict(os.environ), site)  # masks every token before anything is printed
+    if not people.owner:
+        print("::warning::owner filter not configured; activity hidden", file=sys.stderr)
+    preview_raw = json.loads(PREVIEW_RAW.read_text(encoding="utf-8"))
+    expected = build_snapshot(preview_raw, site, now=now, source="preview")
+    error: BaseException | None = None
+    try:
+        snapshot = live_attempt(site, now, expected, people)
+    except fallback_errors as first:
+        error = first
+        if retryable(first):
+            time.sleep(RETRY_DELAY_S)
+            try:
+                snapshot, error = live_attempt(site, now, expected, people), None
+            except fallback_errors as second:
+                error = second
+    if error is None:
+        return snapshot, "vamsys"
+    # Class name only: messages may echo status details we do not want in CI logs.
+    print(f"status=error category={type(error).__name__}", file=sys.stderr)
+    if not fallback_preview:
+        return None
+    deployed = fetch_deployed(site)
+    reused = last_good(deployed, site, now, people)
+    if reused is not None:
+        print("::warning::live vAMSYS sync unavailable; republishing the last good live snapshot", file=sys.stderr)
+        snapshot, published = reused, "last_good"
+    else:
+        print("::warning::live vAMSYS sync unavailable; publishing the schedule preview", file=sys.stderr)
+        snapshot, published = build_snapshot(preview_raw, site, now=now, source="preview", unavailable=["vamsys"]), "preview"
+        validate_snapshot(snapshot)
+    snapshot["fallback_since"] = previous_fallback_since(deployed) or _iso(now)
+    return snapshot, published
 
 
 def write_crew(snapshot: dict[str, Any], path: Path, now: datetime) -> str:

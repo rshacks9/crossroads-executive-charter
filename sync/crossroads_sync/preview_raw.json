@@ -1368,6 +1368,234 @@
    },
    "latitude": 32.8968,
    "longitude": -97.038
+  },
+  {
+   "id": 115,
+   "icao": "EKCH",
+   "iata": "CPH",
+   "name": "Copenhagen Kastrup",
+   "base": false,
+   "country": {
+    "name": "Denmark"
+   },
+   "latitude": 55.6179,
+   "longitude": 12.656
+  },
+  {
+   "id": 116,
+   "icao": "HECA",
+   "iata": "CAI",
+   "name": "Cairo International",
+   "base": false,
+   "country": {
+    "name": "Egypt"
+   },
+   "latitude": 30.1115,
+   "longitude": 31.3967
+  },
+  {
+   "id": 117,
+   "icao": "KAGS",
+   "iata": "AGS",
+   "name": "Augusta Regional (Bush Field)",
+   "base": false,
+   "country": {
+    "name": "United States"
+   },
+   "latitude": 33.3699,
+   "longitude": -81.9645
+  },
+  {
+   "id": 118,
+   "icao": "KATL",
+   "iata": "ATL",
+   "name": "Atlanta Hartsfield-Jackson International",
+   "base": false,
+   "country": {
+    "name": "United States"
+   },
+   "latitude": 33.6367,
+   "longitude": -84.4281
+  },
+  {
+   "id": 119,
+   "icao": "KCLE",
+   "iata": "CLE",
+   "name": "Cleveland Hopkins International",
+   "base": false,
+   "country": {
+    "name": "United States"
+   },
+   "latitude": 41.4117,
+   "longitude": -81.8498
+  },
+  {
+   "id": 120,
+   "icao": "KMKE",
+   "iata": "MKE",
+   "name": "Milwaukee Mitchell International",
+   "base": false,
+   "country": {
+    "name": "United States"
+   },
+   "latitude": 42.9472,
+   "longitude": -87.8966
+  },
+  {
+   "id": 121,
+   "icao": "LEPA",
+   "iata": "PMI",
+   "name": "Palma de Mallorca",
+   "base": false,
+   "country": {
+    "name": "Spain"
+   },
+   "latitude": 39.5517,
+   "longitude": 2.7388
+  },
+  {
+   "id": 122,
+   "icao": "LGAV",
+   "iata": "ATH",
+   "name": "Athens International",
+   "base": false,
+   "country": {
+    "name": "Greece"
+   },
+   "latitude": 37.9364,
+   "longitude": 23.9445
+  },
+  {
+   "id": 123,
+   "icao": "LIRA",
+   "iata": "CIA",
+   "name": "Rome Ciampino",
+   "base": false,
+   "country": {
+    "name": "Italy"
+   },
+   "latitude": 41.7988,
+   "longitude": 12.5953
+  },
+  {
+   "id": 124,
+   "icao": "LLBG",
+   "iata": "TLV",
+   "name": "Tel Aviv Ben Gurion",
+   "base": false,
+   "country": {
+    "name": "Israel"
+   },
+   "latitude": 32.0114,
+   "longitude": 34.8867
+  },
+  {
+   "id": 125,
+   "icao": "LOWW",
+   "iata": "VIE",
+   "name": "Vienna International",
+   "base": false,
+   "country": {
+    "name": "Austria"
+   },
+   "latitude": 48.1103,
+   "longitude": 16.5697
+  },
+  {
+   "id": 126,
+   "icao": "LPPT",
+   "iata": "LIS",
+   "name": "Lisbon Humberto Delgado",
+   "base": false,
+   "country": {
+    "name": "Portugal"
+   },
+   "latitude": 38.7813,
+   "longitude": -9.1359
+  },
+  {
+   "id": 127,
+   "icao": "LSGS",
+   "iata": "SIR",
+   "name": "Sion",
+   "base": false,
+   "country": {
+    "name": "Switzerland"
+   },
+   "latitude": 46.2192,
+   "longitude": 7.3269
+  },
+  {
+   "id": 128,
+   "icao": "LTBA",
+   "iata": "ISL",
+   "name": "Istanbul Ataturk",
+   "base": false,
+   "country": {
+    "name": "Turkey"
+   },
+   "latitude": 40.9719,
+   "longitude": 28.8237
+  },
+  {
+   "id": 129,
+   "icao": "OJAI",
+   "iata": "AMM",
+   "name": "Amman Queen Alia International",
+   "base": false,
+   "country": {
+    "name": "Jordan"
+   },
+   "latitude": 31.7226,
+   "longitude": 35.9932
+  },
+  {
+   "id": 130,
+   "icao": "OMDW",
+   "iata": "DWC",
+   "name": "Dubai Al Maktoum International",
+   "base": false,
+   "country": {
+    "name": "United Arab Emirates"
+   },
+   "latitude": 24.8962,
+   "longitude": 55.1624
+  },
+  {
+   "id": 131,
+   "icao": "RJTT",
+   "iata": "HND",
+   "name": "Tokyo Haneda",
+   "base": false,
+   "country": {
+    "name": "Japan"
+   },
+   "latitude": 35.5497,
+   "longitude": 139.787
+  },
+  {
+   "id": 132,
+   "icao": "RKSS",
+   "iata": "GMP",
+   "name": "Seoul Gimpo International",
+   "base": false,
+   "country": {
+    "name": "South Korea"
+   },
+   "latitude": 37.5583,
+   "longitude": 126.791
+  },
+  {
+   "id": 133,
+   "icao": "VHHH",
+   "iata": "HKG",
+   "name": "Hong Kong International",
+   "base": false,
+   "country": {
+    "name": "Hong Kong"
+   },
+   "latitude": 22.3118,
+   "longitude": 113.9149
   }
  ],
  "hubs": [
