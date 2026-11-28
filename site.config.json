@@ -54,7 +54,7 @@
    "name": "Executive",
    "base": "KTYQ",
    "summary": "Light and mid-size jets from Indianapolis Executive, Mustang to Citation X, plus the Longitude and Gulfstreams at KIND. Teterboro, Aspen, Vail, Toronto, Geneva and Le Bourget. The Piper M500 turboprop flies the shorter executive routes. The Piper M600 flies its own hop between Westfield-Barnes and Hartford.",
-   "summary_glex": "Light and mid-size jets from Indianapolis Executive, Mustang to Citation X, plus the Longitude, Gulfstreams and Global 6000 at KIND. Teterboro, Aspen, Vail, Toronto, Geneva and Le Bourget. The Piper M500 turboprop flies the shorter executive routes. The Piper M600 flies its own hop between Westfield-Barnes and Hartford.",
+   "summary_glex": "Light and mid-size jets from Indianapolis Executive, Mustang to Citation X, plus the Longitude, Gulfstreams and Global 6000 at KIND. Teterboro, Aspen, Vail, Toronto, Geneva and Le Bourget. The Piper M500 flies the shorter executive routes. The Piper M600 flies its own hop between Westfield-Barnes and Hartford.",
    "fleets": [
     "P46T",
     "M600",

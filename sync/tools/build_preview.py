@@ -1,8 +1,12 @@
-"""Build crossroads_sync/preview_raw.json: the real CRX7489 schedule as it stands in vAMSYS.
+"""Build crossroads_sync/preview_raw.json: the Crossroads v2 schedule from the public route file.
 
-The preview is what the public site shows until the vAMSYS API is connected. It mirrors the airports,
-fleets, aircraft, hub, ranks and routes entered in Orwell (see ../../vamsys-data/README.md) and
-deliberately contains no live flights, statistics or PIREPs: those only ever come from vAMSYS.
+The preview is what the public site shows until live vAMSYS data is connected, and what live mode falls
+back to when vAMSYS fails. It holds the airports, fleets, aircraft, hub, ranks and routes of the v2 route
+file (../../vamsys-data/v2/routes-v2.csv, type codes only, no Orwell IDs). Whether that file has been read
+back from vAMSYS is site.config.json schedule_status. No live flights, statistics or PIREPs: those only
+ever come from vAMSYS.
+
+While site.config.json features.glex is false, the Global 6000 is left out of the fleet and every route.
 
     python -B tools/build_preview.py
 """
@@ -12,48 +16,22 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DATA = ROOT.parent / "vamsys-data"
-# Applied in order, exactly as they were imported into vAMSYS. Rows with an ID update that route; rows
-# without one create a route, and a file that creates routes must list a starting ID. That number is a
-# record only: it is Orwell's first new ID for the first import, updates 2 and 5 and round 13, and a
-# placeholder for updates 7, 8, 9 and 11. The preview numbers its routes by position (see build_raw); the
-# real Orwell IDs are in orwell-route-ids-2026-11-11.csv and route-ids-13.csv (which also lists CRX733-738).
-ROUTES_CSV = [
-    (DATA / "routes-import.csv", 14214036),
-    (DATA / "routes-update-2.csv", 14214095),
-    (DATA / "routes-update-3.csv", None),
-    (DATA / "routes-update-4-b390.csv", None),
-    (DATA / "routes-update-5-c750-kbdl.csv", 14214327),
-    (DATA / "routes-update-6-kbdl-mustang.csv", None),
-    # Network expansion as imported 2026-11-11 (Orwell import #30334, 122/122 OK): 100 new routes and
-    # 22 edits. The 20 routes to the 8 airports vAMSYS rejected were dropped. vAMSYS assigns the real
-    # IDs; these only need to be unique inside the preview.
-    (DATA / "routes-update-7-import.csv", 14215001),
-    # Update 8 as imported 2026-11-11 (Orwell import #30335, 134/134 OK): 114 new routes plus the 20
-    # update-7 routes restored once it turned out their 8 airports were never rejected. Network 292.
-    (DATA / "routes-update-8-import.csv", 14216001),
-    # Update 9 (import #30336): KCMH-KTYQ pair. Update 10 (#30337): Phenom 300E on CRX113/114 and 415/416.
-    (DATA / "routes-update-9-kcmh.csv", 14217001),
-    (DATA / "routes-update-10-phenom.csv", None),
-    # Update 11 (import #30348, 158/158 OK): Phenom on every light-jet route in range, airport-restriction
-    # fixes, CJ4 on KDAL-KVNY, and 16 new routes (CRX733-748). Network 310 routes at 112 airports.
-    (DATA / "routes-update-11-import.csv", 14218001),
-    # Round 13 (import #30364, 6/6 OK): CRX749/750 KTYQ-KBAF for the KTYQ jets, CRX751/752 KBAF-KBDL for
-    # the Piper M600 and CRX445/446 KBDL-KLAX for the A340-600, G650 and G700. Orwell numbered them
-    # 14217673-14217678 in file order (route-ids-13.csv). Network 316 routes at 113 airports.
-    (DATA / "routes-update-13-import.csv", 14217673),
-    # Round 14b (import #30497, 150/150 OK): fleet edits only. The Citation Sovereign+ (fleet 32324) joins
-    # 148 light and mid-size routes and the Piper M500 (fleet 32325) 84 of the shorter ones, 82 routes taking
-    # both. No route was created or deleted, so the file has no starting ID. Network still 316 routes.
-    (DATA / "routes-update-14b-import.csv", None),
-]
-# The planning file (routes-update-7-expansion.csv) used a placeholder for the Hawker fleet; kept so it
-# still builds if anyone points ROUTES_CSV back at it.
-FLEET_PLACEHOLDERS = {"HAWKER": "32217"}
+CONFIG = ROOT.parent / "site.config.json"
+# One file, one row per route, generated privately from the v2 build and compared with the vAMSYS route
+# export before schedule_status becomes "entered". Fleet IDs are type-code tokens such as {FLEET:C25C}.
+ROUTES_CSV = DATA / "v2" / "routes-v2.csv"
+FLEET_TOKEN = re.compile(r"^[{]FLEET:([A-Z0-9]{2,4})[}]$")
+# Charter-board routes belong in their own file (charters-v2.csv), never in the route file.
+CHARTER_TAGS = {"charter-board", "empty-leg"}
+DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2}:[0-9]{2})?$")
 OUT = ROOT / "crossroads_sync" / "preview_raw.json"
 
 AIRPORTS = [  # icao, iata, name, country, lat, lon, base
@@ -175,35 +153,38 @@ AIRPORTS = [  # icao, iata, name, country, lat, lon, base
     ("KMVY", "MVY", "Martha's Vineyard", "United States", 41.3931, -70.6143, False),
     # Round 13 (Orwell airport 907144). IATA code and coordinates from OurAirports (public domain).
     ("KBAF", "BAF", "Westfield-Barnes Regional", "United States", 42.1578, -72.7156, False),
+    # Round m5 (KIND-KDFW legs). Published airport reference point, rounded; UNVERIFIED until the
+    # OurAirports data is fetched (KDFW has no runway rows yet, which the crew briefings tolerate).
+    ("KDFW", "DFW", "Dallas/Fort Worth International", "United States", 32.8968, -97.0380, False),
 ]
 
-FLEETS = [  # id, code, name, type, max_pax, max_cargo, unit, registrations, cruise_kt
-    (32199, "C510", "Cessna Citation Mustang", "pax", 4, None, "lbs", ["N510CR"], 340),
-    (32200, "C25C", "Cessna Citation CJ4", "pax", 9, None, "lbs", ["N525CR"], 430),
-    (32201, "LJ35", "Learjet 35A", "pax", 8, None, "lbs", ["N35CR"], 440),
-    (32202, "C700", "Cessna Citation Longitude", "pax", 12, None, "lbs", ["N700CR"], 470),
-    (32203, "E175", "Embraer E175", "pax", 76, None, "lbs", ["N175CR"], 450),
-    (32204, "E190", "Embraer E190", "pax", 100, None, "lbs", ["N190CR"], 450),
-    (32205, "GLF6", "Gulfstream G650", "pax", 16, None, "lbs", ["N650CR"], 490),
-    (32206, "GA7C", "Gulfstream G700", "pax", 19, None, "lbs", ["N707CR"], 490),
-    (32207, "B752", "Boeing 757-200", "pax", 180, None, "lbs", ["N757CR"], 460),
-    (32208, "A346", "Airbus A340-600 Executive", "pax", 100, None, "kg", ["N346CR"], 480),
-    (32209, "BCS3", "Airbus A220-300 Executive", "pax", 48, None, "kg", ["N223CR"], 450),
-    (32210, "MD11", "McDonnell Douglas MD-11F", "cargo", None, 91000, "kg", ["N611CR"], 480),
-    (32211, "A306", "Airbus A300-600F", "cargo", None, 48000, "kg", ["N306CR"], 450),
-    (32213, "A388", "Airbus A380-800 Executive", "pax", 150, None, "kg", ["N380CR"], 490),
-    (32214, "B77L", "Boeing 777F", "cargo", None, 102000, "kg", ["N777CR"], 490),
-    (32215, "PRM1", "Beechcraft Premier IA", "pax", 6, None, "lbs", ["N390CR"], 450),
-    (32216, "C750", "Cessna Citation X", "pax", 8, None, "lbs", ["N750CR"], 500),
-    (32217, "H25B", "Hawker 800XP", "pax", 8, None, "lbs", ["N800CR"], 430),
-    # Orwell fleet 32220 has Max Passengers 7 (fleet form read 2026-11-17); the preview said 9 until then.
-    (32220, "E55P", "Embraer Phenom 300E", "pax", 7, None, "lbs", ["N300CR"], 450),
-    # Round 13: Orwell fleet 32230; N600CR is Orwell aircraft 304909.
-    (32230, "M600", "Piper M600", "pax", 5, None, "lbs", ["N600CR"], 260),
-    # Round 14b: Orwell fleet 32324; N680CR is Orwell aircraft 306143.
-    (32324, "C680", "Cessna Citation Sovereign+", "pax", 10, None, "lbs", ["N680CR"], 440),
-    # Round 14b: Orwell fleet 32325; N500CR is Orwell aircraft 306144.
-    (32325, "P46T", "Piper M500", "pax", 5, None, "lbs", ["N500CR"], 250),
+FLEETS = [  # seq, code, name, type, max_pax, max_cargo, unit, registrations, cruise_kt
+    # KTYQ types, then KIND types, in the order of the v2 fleet spec. Capacities as specified in the v2
+    # fleet spec (the 22 v1 types as their v1 Orwell fleet forms read on 17 Nov 2026).
+    (1, "C510", "Cessna Citation Mustang", "pax", 4, None, "lbs", ["N510CR"], 340),
+    (2, "PRM1", "Beechcraft Premier IA", "pax", 6, None, "lbs", ["N390CR"], 450),
+    (3, "LJ35", "Learjet 35A", "pax", 8, None, "lbs", ["N35CR"], 440),
+    (4, "C25C", "Cessna Citation CJ4", "pax", 9, None, "lbs", ["N525CR"], 430),
+    (5, "E55P", "Embraer Phenom 300E", "pax", 7, None, "lbs", ["N300CR"], 450),
+    (6, "H25B", "Hawker 800XP", "pax", 8, None, "lbs", ["N800CR"], 430),
+    (7, "C680", "Cessna Citation Sovereign+", "pax", 10, None, "lbs", ["N680CR"], 440),
+    (8, "C750", "Cessna Citation X", "pax", 8, None, "lbs", ["N750CR"], 500),
+    (9, "P46T", "Piper M500", "pax", 5, None, "lbs", ["N500CR"], 250),
+    (10, "M600", "Piper M600", "pax", 5, None, "lbs", ["N600CR"], 260),
+    (11, "C700", "Cessna Citation Longitude", "pax", 12, None, "lbs", ["N700CR"], 470),
+    (12, "GLF6", "Gulfstream G650", "pax", 16, None, "lbs", ["N650CR"], 490),
+    (13, "GA7C", "Gulfstream G700", "pax", 19, None, "lbs", ["N707CR"], 490),
+    # The Global 6000: only while features.glex is true (its model gate).
+    (14, "GLEX", "Bombardier Global 6000", "pax", 13, None, "lbs", ["N6KCR"], 480),
+    (15, "BCS3", "Airbus A220-300 Executive", "pax", 48, None, "kg", ["N223CR"], 450),
+    (16, "A346", "Airbus A340-600 Executive", "pax", 100, None, "kg", ["N346CR"], 480),
+    (17, "A388", "Airbus A380-800 Executive", "pax", 150, None, "kg", ["N380CR"], 490),
+    (18, "E175", "Embraer E175", "pax", 76, None, "lbs", ["N175CR"], 450),
+    (19, "E190", "Embraer E190", "pax", 100, None, "lbs", ["N190CR"], 450),
+    (20, "B752", "Boeing 757-200", "pax", 180, None, "lbs", ["N757CR"], 460),
+    (21, "A306", "Airbus A300-600F", "cargo", None, 48000, "kg", ["N306CR"], 450),
+    (22, "MD11", "McDonnell Douglas MD-11F", "cargo", None, 91000, "kg", ["N611CR"], 480),
+    (23, "B77L", "Boeing 777F", "cargo", None, 102000, "kg", ["N777CR"], 490),
 ]
 
 RANKS = [  # level, name, abbr, hours, pireps, honorary
@@ -213,6 +194,8 @@ RANKS = [  # level, name, abbr, hours, pireps, honorary
     (4, "Senior Captain", "SCPT", 75, 40, False),
     (5, "Charter Captain", "CCPT", 150, 80, False),
     (6, "Chief Pilot", "CP", 300, 150, False),
+    # Honorary: awarded by hand, so the ladder still has six ranks.
+    (7, "Staff Team", "Staff", None, None, True),
 ]
 
 
@@ -223,61 +206,95 @@ def great_circle_nm(a: tuple[float, float], b: tuple[float, float]) -> int:
 
 
 def flag(row: dict[str, str], column: str, path: Path) -> bool:
-    """A TRUE/FALSE column of an import file. An empty cell is FALSE; anything else stops the build."""
+    """A TRUE/FALSE column of the route file. An empty cell is FALSE; anything else stops the build."""
     value = (row.get(column) or "").strip().upper()
     if value not in ("", "TRUE", "FALSE"):
         raise SystemExit(f"{path.name}: {row['Callsign']} has {column} {value!r}")
     return value == "TRUE"
 
 
-def final_routes() -> list[dict[str, str]]:
-    """Apply the import files in order, the way vAMSYS did (rows with an ID update; others create)."""
-    # Keyed by callsign (unique per route): from update 10 on the files carry the real Orwell IDs, which
-    # differ from the placeholder IDs this preview gave the routes created by updates 7 and 8.
-    by_callsign: dict[str, dict[str, str]] = {}
-    for path, first_new_id in ROUTES_CSV:
-        with path.open(encoding="utf-8") as handle:
-            for row in csv.DictReader(handle):
-                callsign = row["Callsign"]
-                # Hidden routes are mirrored (snapshot.py keeps them off the site). Deletions and service
-                # days are not, so a file that uses them stops the build instead of being published wrongly.
-                if flag(row, "_delete", path):
-                    raise SystemExit(f"{path.name}: {callsign} deletes a route, which the preview does not mirror")
-                if (row.get("Service Days") or "").strip():
-                    raise SystemExit(f"{path.name}: {callsign} has service days, which the preview does not mirror")
-                row["Is Hidden"] = "TRUE" if flag(row, "Is Hidden", path) else "FALSE"
-                if row["ID"]:
-                    if callsign not in by_callsign:
-                        raise SystemExit(f"{path.name}: update for unknown route {callsign}")
-                else:
-                    if first_new_id is None:
-                        raise SystemExit(f"{path.name}: creates routes but has no starting ID")
-                    if callsign in by_callsign:
-                        raise SystemExit(f"{path.name}: {callsign} already exists")
-                by_callsign[callsign] = row
-    return list(by_callsign.values())
+def glex_enabled(config: Path = CONFIG) -> bool:
+    """site.config.json features.glex, exactly true."""
+    features = json.loads(config.read_text(encoding="utf-8")).get("features")
+    return isinstance(features, dict) and features.get("glex") is True
 
 
-def build_raw() -> dict:
-    """The preview mirror, built from the import files. Nothing is written."""
+def final_routes(path: Path | None = None) -> list[dict[str, str]]:
+    """The rows of the route file. Each creates one route: no ID, no deletion, no duplicate callsign."""
+    path = path or ROUTES_CSV
+    seen: set[str] = set()
+    rows = []
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            callsign = row["Callsign"]
+            if (row.get("ID") or "").strip():
+                raise SystemExit(f"{path.name}: {callsign} carries an Orwell route ID")
+            if flag(row, "_delete", path):
+                raise SystemExit(f"{path.name}: {callsign} deletes a route, which the preview does not mirror")
+            if callsign in seen:
+                raise SystemExit(f"{path.name}: {callsign} is listed twice")
+            if CHARTER_TAGS & {t.strip() for t in (row.get("Tags") or "").split(",")}:
+                raise SystemExit(f"{path.name}: {callsign} is a charter-board row; it belongs in charters-v2.csv")
+            seen.add(callsign)
+            row["Is Hidden"] = "TRUE" if flag(row, "Is Hidden", path) else "FALSE"
+            rows.append(row)
+    return rows
+
+
+def fleet_codes(row: dict[str, str], path: Path) -> list[str]:
+    """Type codes from the Fleet IDs tokens. A bare number (an Orwell fleet ID) stops the build."""
+    codes = []
+    for token in (t.strip() for t in (row.get("Fleet IDs") or "").split(",") if t.strip()):
+        match = FLEET_TOKEN.match(token)
+        if not match:
+            raise SystemExit(f"{path.name}: {row['Callsign']} has {token!r}; Orwell fleet IDs never go in the public route file")
+        codes.append(match.group(1))
+    return codes
+
+
+def service_days(row: dict[str, str], path: Path) -> list[str]:
+    days = []
+    for item in (d.strip() for d in (row.get("Service Days") or "").split(",") if d.strip()):
+        if item in DAYS:
+            days.append(item)
+        elif item in ("1", "2", "3", "4", "5", "6", "7"):
+            days.append(DAYS[int(item) - 1])
+        else:
+            raise SystemExit(f"{path.name}: {row['Callsign']} has service day {item!r}")
+    return days
+
+
+def checked(row: dict[str, str], column: str, pattern: re.Pattern[str], path: Path) -> str | None:
+    value = (row.get(column) or "").strip()
+    if value and not pattern.match(value):
+        raise SystemExit(f"{path.name}: {row['Callsign']} has {column} {value!r}")
+    return value or None
+
+
+def build_raw(config: Path = CONFIG, routes_csv: Path | None = None) -> dict:
+    """The preview mirror, built from the route file. Nothing is written."""
+    path = routes_csv or ROUTES_CSV
+    glex = glex_enabled(config)
+    fleets = [f for f in FLEETS if glex or f[1] != "GLEX"]
     airport_ids = {icao: i + 1 for i, (icao, *_rest) in enumerate(AIRPORTS)}
     coords = {icao: (lat, lon) for icao, _i, _n, _c, lat, lon, _b in AIRPORTS}
-    speeds = {fid: kt for fid, *_rest, kt in FLEETS}
+    seq = {code: n for n, code, *_rest in fleets}
+    speeds = {code: kt for _n, code, *_rest, kt in fleets}
     raw = {
-        "_note": "Real CRX7489 schedule mirrored from vAMSYS for the pre-launch site. No live or statistical data.",
+        "_note": "The Crossroads v2 schedule from the public route file; whether it has been read back from vAMSYS is site.config.json schedule_status. No live flights, statistics or PIREPs: those only ever come from vAMSYS.",
         "airports": [
             {"id": airport_ids[icao], "icao": icao, "iata": iata, "name": name, "base": base,
              "country": {"name": country}, "latitude": lat, "longitude": lon}
             for icao, iata, name, country, lat, lon, base in AIRPORTS
         ],
-        "hubs": [{"id": 8697, "name": "Indianapolis", "order": 1, "default": True, "pilots_count": None,
-                  "airport_ids": [airport_ids["KTYQ"], airport_ids["KIND"]]}],
+        "hubs": [{"id": 1, "name": "Indianapolis", "order": 1, "default": True, "pilots_count": None,
+                  "airport_ids": [airport_ids["KIND"], airport_ids["KTYQ"]]}],
         "fleet": [
-            {"id": fid, "code": code, "name": name, "type": kind, "max_pax": pax, "max_cargo": cargo,
+            {"id": n, "code": code, "name": name, "type": kind, "max_pax": pax, "max_cargo": cargo,
              "weight_unit": unit, "hide_in_phoenix": False, "image_url": None}
-            for fid, code, name, kind, pax, cargo, unit, _regs, _kt in FLEETS
+            for n, code, name, kind, pax, cargo, unit, _regs, _kt in fleets
         ],
-        "aircraft_by_fleet": {str(fid): [{"registration": r} for r in regs] for fid, *_m, regs, _kt in FLEETS},
+        "aircraft_by_fleet": {str(n): [{"registration": r} for r in regs] for n, *_m, regs, _kt in fleets},
         "ranks": [
             {"id": level, "level": level, "name": name, "abbreviation": abbr, "honorary_rank": honorary,
              "hours": hours, "pireps": pireps, "points": 0, "regular_pilots_count": None, "description": None}
@@ -290,19 +307,36 @@ def build_raw() -> dict:
         "stats_all_time": None,
         "stats_30_days": None,
     }
-    for n, row in enumerate(final_routes(), start=1):
+    known = {code for _n, code, *_rest in FLEETS}
+    for n, row in enumerate(final_routes(path), start=1):
         dep, arr = row["Departure Airport (ICAO/IATA)"], row["Arrival Airport (ICAO/IATA)"]
-        fleet_ids = [int(FLEET_PLACEHOLDERS.get(x.strip(), x)) for x in row["Fleet IDs"].split(",") if x.strip()]
+        if dep not in airport_ids or arr not in airport_ids:
+            raise SystemExit(f"{path.name}: {row['Callsign']} uses an airport the preview does not list")
+        codes = fleet_codes(row, path)
+        unknown = set(codes) - known
+        if unknown:
+            raise SystemExit(f"{path.name}: {row['Callsign']} lists unknown type {sorted(unknown)}")
+        flown = [c for c in codes if c in seq]
+        if not flown:
+            raise SystemExit(f"{path.name}: {row['Callsign']} has no fleet left once the Global 6000 is left out")
         distance = great_circle_nm(coords[dep], coords[arr])
-        cruise = min(speeds[f] for f in fleet_ids)
+        cruise = min(speeds[c] for c in flown)
         minutes = round(distance / cruise * 60 + 25)  # taxi, climb and descent allowance
-        raw["routes"].append({
+        route = {
             "id": n, "type": row["Type"], "departure_id": airport_ids[dep], "arrival_id": airport_ids[arr],
             "callsign": row["Callsign"], "flight_number": row["Flight Number"], "flight_distance": distance,
-            "flight_length": f"{minutes // 60:02d}:{minutes % 60:02d}:00", "fleet_ids": fleet_ids,
-            "tag": [t for t in row["Tags"].split(",") if t], "service_days": [],
+            "flight_length": f"{minutes // 60:02d}:{minutes % 60:02d}:00", "fleet_ids": [seq[c] for c in flown],
+            "tag": [t for t in (row.get("Tags") or "").split(",") if t], "service_days": service_days(row, path),
             "hidden": row["Is Hidden"] == "TRUE",
-        })
+        }
+        departure = checked(row, "Departure Time (HH:MM)", HHMM, path)
+        if departure:
+            route["departure_time"] = departure
+        for column, key in (("Start Date", "start_date"), ("End Date", "end_date")):
+            value = checked(row, column, DATE, path)
+            if value:
+                route[key] = value
+        raw["routes"].append(route)
     return raw
 
 

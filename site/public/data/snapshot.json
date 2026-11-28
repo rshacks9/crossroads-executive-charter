@@ -1,7 +1,7 @@
 {
- "schema": "crossroads-public/1",
+ "schema": "crossroads-public/2",
  "source": "preview",
- "generated_at": "2026-11-15T21:17:42Z",
+ "generated_at": "2026-11-28T16:20:10Z",
  "unavailable": [],
  "airline": {
   "divisions": [
@@ -62,21 +62,21 @@
    "C510": "Cockspur Citation Mustang (add-on)",
    "PRM1": "Carenado B390 Premier IA (add-on)",
    "C25C": "Cessna Citation CJ4 (MSFS 2024 Standard)",
-   "LJ35": "Flysimware Learjet 35A (add-on)",
+   "LJ35": "Learjet 35A add-on (model to be confirmed)",
    "E55P": "FSReborn Phenom 300E (add-on)",
    "H25B": "FlightFX Hawker 800XP (add-on)",
    "C680": "Skyward Simulations Citation Sovereign+ (add-on)",
    "C750": "FlightFX Citation X (add-on)",
    "C700": "Cessna Citation Longitude (MSFS 2024 Premium Deluxe/Aviator)",
-   "GLF6": "Gulfstream G650 (community mod)",
-   "GA7C": "Gulfstream G700 (community mod)",
-   "BCS3": "Synaptic Simulations A220 (add-on)",
-   "A346": "Aerosoft A340-600 Professional (add-on)",
+   "GLF6": "Gulfstream G650 add-on (model to be confirmed)",
+   "GA7C": "Gulfstream G700 add-on (model to be confirmed)",
+   "BCS3": "Airbus A220-300 add-on (model to be confirmed)",
+   "A346": "Airbus A340-600 add-on (model to be confirmed)",
    "A388": "iniBuilds A380 (add-on)",
    "E175": "FlightSim Studio E175 (add-on)",
    "E190": "FlightSim Studio E190 (add-on)",
    "B752": "Bluebird Simulations 757-200 (add-on)",
-   "A306": "iniBuilds A300-600 (add-on)",
+   "A306": "Airbus A300-600F add-on (model to be confirmed)",
    "MD11": "TFDi Design MD-11F (add-on)",
    "B77L": "PMDG 777F (add-on)"
   },
@@ -89,7 +89,32 @@
   "contact_email": null,
   "group_flight": {
    "weekday": "Sunday",
-   "utc": "20:00"
+   "utc": "20:00",
+   "window_end_utc": "21:30"
+  },
+  "features": {
+   "glex": false,
+   "ratings": false,
+   "badges": false,
+   "founding_pilot": false,
+   "rank_transfer": false,
+   "scoring": false,
+   "auto_accept": false,
+   "claims": false,
+   "policy_signed": false,
+   "first_charter": false,
+   "group_flight_event": false,
+   "next_departures": false,
+   "acars_page": false,
+   "remark_notam": false,
+   "auto_approval": false,
+   "discord": false
+  },
+  "schedule_status": "planned",
+  "va_opened": null,
+  "vamsys_settings": {
+   "booking_validity_h": 24,
+   "pirep_reply_days": 7
   }
  },
  "stats": {
@@ -451,7 +476,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -469,7 +496,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -490,7 +519,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -508,7 +539,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -527,7 +560,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -546,7 +581,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -566,7 +603,9 @@
     "C510",
     "E55P"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -585,7 +624,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -603,7 +644,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -623,7 +666,9 @@
     "C510",
     "E55P"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -643,7 +688,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -669,7 +716,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -695,7 +744,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -720,7 +771,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -743,7 +796,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -768,7 +823,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -787,7 +844,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -813,7 +872,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -837,7 +898,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -857,7 +920,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -881,7 +946,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -900,7 +967,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -924,7 +993,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -947,7 +1018,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -971,7 +1044,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -989,7 +1064,9 @@
    "types": [
     "C700"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1012,7 +1089,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1036,7 +1115,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1054,7 +1135,9 @@
    "types": [
     "M600"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1079,7 +1162,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1103,7 +1188,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1122,7 +1209,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1146,7 +1235,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1170,7 +1261,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1188,7 +1281,9 @@
    "types": [
     "M600"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1207,7 +1302,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1229,7 +1326,9 @@
     "H25B",
     "P46T"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1255,7 +1354,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1274,7 +1375,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1299,7 +1402,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1319,7 +1424,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1345,7 +1452,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1371,7 +1480,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1391,7 +1502,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1412,7 +1525,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1435,7 +1550,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1460,7 +1577,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1485,7 +1604,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1505,7 +1626,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1531,7 +1654,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1552,7 +1677,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1575,7 +1702,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1600,7 +1729,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1621,7 +1752,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1642,7 +1775,48 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
+  },
+  {
+   "kind": "scheduled",
+   "tags": [
+    "executive"
+   ],
+   "flight_number": "CX754",
+   "callsign": "CRX754",
+   "from": "KDFW",
+   "to": "KIND",
+   "distance_nm": 661,
+   "duration_min": 142,
+   "departure_time": null,
+   "types": [
+    "C25C",
+    "C510"
+   ],
+   "days": [],
+   "start": null,
+   "end": null
+  },
+  {
+   "kind": "scheduled",
+   "tags": [
+    "executive"
+   ],
+   "flight_number": "CX755",
+   "callsign": "CRX755",
+   "from": "KDFW",
+   "to": "KVNY",
+   "distance_nm": 1074,
+   "duration_min": 171,
+   "departure_time": null,
+   "types": [
+    "C680"
+   ],
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1665,7 +1839,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1685,7 +1861,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1705,7 +1883,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1728,7 +1908,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -1747,7 +1929,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1768,7 +1952,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1793,7 +1979,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1815,7 +2003,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1838,7 +2028,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1863,7 +2055,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1887,7 +2081,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1906,7 +2102,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1931,7 +2129,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1954,7 +2154,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1974,7 +2176,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -1999,7 +2203,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2021,7 +2227,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2044,7 +2252,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2062,7 +2272,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2083,7 +2295,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2101,7 +2315,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2120,7 +2336,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2139,7 +2357,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2157,7 +2377,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2177,7 +2399,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2196,7 +2420,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2216,7 +2442,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2235,7 +2463,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2253,7 +2483,9 @@
    "types": [
     "C700"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2272,7 +2504,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2291,7 +2525,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2311,7 +2547,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2331,7 +2569,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2352,7 +2592,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2372,7 +2614,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2393,7 +2637,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2414,7 +2660,29 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
+  },
+  {
+   "kind": "scheduled",
+   "tags": [
+    "executive"
+   ],
+   "flight_number": "CX753",
+   "callsign": "CRX753",
+   "from": "KIND",
+   "to": "KDFW",
+   "distance_nm": 661,
+   "duration_min": 142,
+   "departure_time": null,
+   "types": [
+    "C25C",
+    "C510"
+   ],
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2434,7 +2702,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2454,7 +2724,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2473,7 +2745,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2495,7 +2769,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2514,7 +2790,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2534,7 +2812,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2556,7 +2836,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2576,7 +2858,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2596,7 +2880,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2616,7 +2902,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2638,7 +2926,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2658,7 +2948,9 @@
     "B752",
     "BCS3"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2679,7 +2971,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2699,7 +2993,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2719,7 +3015,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2738,7 +3036,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2759,7 +3059,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2779,7 +3081,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2799,7 +3103,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2818,7 +3124,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -2837,7 +3145,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2856,7 +3166,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2876,7 +3188,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2897,7 +3211,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2918,7 +3234,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2937,7 +3255,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2957,7 +3277,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2976,7 +3298,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -2996,7 +3320,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3016,7 +3342,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3037,7 +3365,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3056,7 +3386,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3076,7 +3408,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3096,7 +3430,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3115,7 +3451,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3135,7 +3473,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3155,7 +3495,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3182,7 +3524,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3202,7 +3546,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3220,7 +3566,9 @@
     "B752",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3241,7 +3589,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3261,7 +3611,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3282,7 +3634,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3301,7 +3655,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3322,7 +3678,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3343,7 +3701,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3367,7 +3727,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3387,7 +3749,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3408,7 +3772,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -3427,7 +3793,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3449,7 +3817,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3473,7 +3843,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -3491,7 +3863,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3512,7 +3886,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3533,7 +3909,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3553,7 +3931,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3574,7 +3954,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3596,7 +3978,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3616,7 +4000,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3639,7 +4025,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3659,7 +4047,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3679,7 +4069,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3701,7 +4093,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3722,7 +4116,9 @@
     "E55P",
     "P46T"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3744,7 +4140,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3770,7 +4168,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3789,7 +4189,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3809,7 +4211,9 @@
     "B752",
     "BCS3"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3830,7 +4234,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3850,7 +4256,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3875,7 +4283,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3901,7 +4311,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3921,7 +4333,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -3940,7 +4354,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3965,7 +4381,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -3991,7 +4409,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4016,7 +4436,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4037,7 +4459,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4063,7 +4487,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4083,7 +4509,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4103,7 +4531,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4126,7 +4556,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4152,7 +4584,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4177,7 +4611,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4202,7 +4638,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -4221,7 +4659,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -4240,7 +4680,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4259,7 +4701,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4283,7 +4727,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4310,7 +4756,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4334,7 +4782,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4359,7 +4809,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4379,7 +4831,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4400,7 +4854,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4421,7 +4877,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4447,7 +4905,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4472,7 +4932,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4497,7 +4959,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4516,7 +4980,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4538,7 +5004,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4558,7 +5026,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4582,7 +5052,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4608,7 +5080,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4631,7 +5105,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4650,7 +5126,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4672,7 +5150,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4692,7 +5172,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4712,7 +5194,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4733,7 +5217,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4754,7 +5240,9 @@
     "E55P",
     "P46T"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4773,7 +5261,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4796,7 +5286,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4818,7 +5310,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4843,7 +5337,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4863,7 +5359,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4883,7 +5381,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4906,7 +5406,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4929,7 +5431,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4955,7 +5459,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4974,7 +5480,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -4998,7 +5506,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5017,7 +5527,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5042,7 +5554,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5068,7 +5582,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5091,7 +5607,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5116,7 +5634,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5135,7 +5655,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5158,7 +5680,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5178,7 +5702,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5198,7 +5724,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5221,7 +5749,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5245,7 +5775,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5270,7 +5802,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5295,7 +5829,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5321,7 +5857,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5345,7 +5883,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5369,7 +5909,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5392,7 +5934,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5416,7 +5960,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5441,7 +5987,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5465,7 +6013,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5487,7 +6037,9 @@
     "H25B",
     "P46T"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5512,7 +6064,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5538,7 +6092,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5564,7 +6120,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5587,7 +6145,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5612,7 +6172,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5637,7 +6199,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5663,7 +6227,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5688,7 +6254,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5711,7 +6279,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5734,7 +6304,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5755,7 +6327,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5780,7 +6354,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5803,7 +6379,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5828,7 +6406,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5853,7 +6433,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5876,7 +6458,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5901,7 +6485,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5928,7 +6514,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5951,7 +6539,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5973,7 +6563,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -5999,7 +6591,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6024,7 +6618,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6049,7 +6645,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6075,7 +6673,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6098,7 +6698,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6123,7 +6725,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6148,7 +6752,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6172,7 +6778,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6196,7 +6804,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6221,7 +6831,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6247,7 +6859,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6272,7 +6886,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6297,7 +6913,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6319,7 +6937,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6343,7 +6963,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6369,7 +6991,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6391,7 +7015,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6413,7 +7039,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6438,7 +7066,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6461,7 +7091,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6487,7 +7119,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6512,7 +7146,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6535,7 +7171,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6557,7 +7195,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6580,7 +7220,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6603,7 +7245,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6627,7 +7271,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6649,7 +7295,9 @@
     "E55P",
     "H25B"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6672,7 +7320,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6692,7 +7342,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6713,7 +7365,28 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
+  },
+  {
+   "kind": "scheduled",
+   "tags": [
+    "executive"
+   ],
+   "flight_number": "CX756",
+   "callsign": "CRX756",
+   "from": "KVNY",
+   "to": "KDFW",
+   "distance_nm": 1074,
+   "duration_min": 171,
+   "departure_time": null,
+   "types": [
+    "C680"
+   ],
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6731,7 +7404,9 @@
     "B752",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6757,7 +7432,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6781,7 +7458,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6803,7 +7482,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6823,7 +7504,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6844,7 +7527,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6864,7 +7549,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6885,7 +7572,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6904,7 +7593,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6925,7 +7616,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6946,7 +7639,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6965,7 +7660,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -6989,7 +7686,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7009,7 +7708,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7032,7 +7733,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7053,7 +7756,9 @@
     "E175",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7076,7 +7781,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -7095,7 +7802,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7117,7 +7826,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7141,7 +7852,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7168,7 +7881,9 @@
     "P46T",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7192,7 +7907,9 @@
     "LJ35",
     "PRM1"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "cargo",
@@ -7210,7 +7927,9 @@
     "B77L",
     "MD11"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7231,7 +7950,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7251,7 +7972,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7272,7 +7995,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7294,7 +8019,9 @@
     "E55P",
     "H25B"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7314,7 +8041,9 @@
     "BCS3",
     "E190"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7337,7 +8066,9 @@
     "H25B",
     "LJ35"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7358,7 +8089,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   },
   {
    "kind": "scheduled",
@@ -7380,7 +8113,9 @@
     "GA7C",
     "GLF6"
    ],
-   "days": []
+   "days": [],
+   "start": null,
+   "end": null
   }
  ],
  "hubs": [
@@ -7389,8 +8124,8 @@
    "default": true,
    "pilots": null,
    "airports": [
-    "KTYQ",
-    "KIND"
+    "KIND",
+    "KTYQ"
    ]
   }
  ],
@@ -7462,6 +8197,18 @@
    "honorary": false,
    "hours": 300,
    "flights": 150,
+   "points": 0,
+   "description": null,
+   "image": null,
+   "pilots": null
+  },
+  {
+   "level": 7,
+   "name": "Staff Team",
+   "abbreviation": "Staff",
+   "honorary": true,
+   "hours": null,
+   "flights": null,
    "points": 0,
    "description": null,
    "image": null,
@@ -7766,6 +8513,15 @@
    "country": "United States",
    "lat": 39.86,
    "lon": -104.6738,
+   "base": false
+  },
+  "KDFW": {
+   "icao": "KDFW",
+   "iata": "DFW",
+   "name": "Dallas/Fort Worth International",
+   "country": "United States",
+   "lat": 32.8968,
+   "lon": -97.038,
    "base": false
   },
   "KDTS": {
@@ -8488,5 +9244,6 @@
    "lon": -64.6782,
    "base": false
   }
- }
+ },
+ "fallback_since": null
 }
