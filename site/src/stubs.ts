@@ -48,6 +48,18 @@ export const STUB_PAGES: readonly StubPage[] = [
     lede: "How we fly at Crossroads. It's short on purpose: the aircraft manuals and SimBrief cover the rest.",
     headings: ["Callsigns", "Flight-number blocks", "Bases", "Fuel policy", "Cost index and cruise", "Landing-rate expectations", "Rules of the road"],
   },
+  {
+    path: "academy", route: "academy", label: "Academy",
+    description: "Crossroads normal flows, phase checklists and the optional Flight Coach companion.",
+    lede: "Crossroads-written normal flows, phase checklists and the optional Flight Coach companion.",
+    headings: ["Flight Coach"],
+  },
+  {
+    path: "flight-coach", route: "flight-coach", label: "Flight Coach",
+    description: "Download the Crossroads Flight Coach companion, including profiles, input events and the release test.",
+    lede: "A Crossroads companion with phase checklists, control highlights and supported autocomplete actions.",
+    headings: ["What it does", "Requirements", "Included profiles", "Fly it safely"],
+  },
 ];
 
 /** The noscript summary of a stub: the page's label, lede and section headings, and the fictional line. */

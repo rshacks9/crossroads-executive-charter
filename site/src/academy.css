@@ -1,0 +1,123 @@
+/* Academy and Flight Coach additions, using the existing Crossroads tokens. */
+.academy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+}
+
+.academy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow);
+  transition: border-color 160ms ease-out, transform 160ms ease-out;
+}
+
+.academy-card:hover {
+  border-color: var(--signal-ink);
+  transform: translateY(-1px);
+}
+
+.academy-card span {
+  color: var(--signal-ink);
+  font: 700 14px var(--display);
+  letter-spacing: .08em;
+}
+
+.academy-card strong {
+  font: 600 20px/1.25 var(--display);
+}
+
+.markdown {
+  max-width: 82ch;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.markdown h2 {
+  margin-top: 40px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font: 700 28px/1.2 var(--display);
+}
+
+.markdown h3 {
+  margin-top: 28px;
+  font: 700 22px/1.25 var(--display);
+}
+
+.markdown p,
+.markdown li {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.markdown table {
+  width: 100%;
+  margin: 18px 0 28px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.markdown th,
+.markdown td {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  background: var(--mist);
+  font: 700 16px var(--display);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.markdown a,
+.academy-card:focus-visible,
+.markdown a:focus-visible {
+  color: var(--signal-ink);
+}
+
+@media (max-width: 600px) {
+  .academy-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .markdown {
+    font-size: 16px;
+  }
+
+  .markdown th,
+  .markdown td {
+    padding: 8px;
+  }
+}
+
+@media print {
+  .academy-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .markdown h2,
+  .markdown h3 {
+    break-after: avoid;
+  }
+
+  .markdown table,
+  .markdown ul,
+  .markdown ol {
+    break-inside: avoid;
+  }
+}

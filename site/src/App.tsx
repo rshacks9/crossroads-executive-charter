@@ -7,6 +7,7 @@ import { DISCORD_LABEL, FleetPage, HomePage, LivePage, PilotsPage, RoutesPage } 
 import { AirportPage, DestinationsPage, NotFoundPage, PlanPage, ResourcesPage, RoutePage, SearchDialog, StatsPage, TypePage } from "./explore-pages";
 import { PrivacyPage } from "./privacy";
 import { LeaderboardPage } from "./leaderboard";
+import { AcademyIndexPage, AcademyTypePage, FlightCoachPage } from "./academy";
 import type { Location } from "./explore";
 import { SEARCH_EVENT, findRoute, isSearchShortcut, parseLocation, setMeta } from "./explore";
 import { DEFAULT_AIRLINE_NAME, countsFromSnapshot, homeTitle, siteDescription } from "./html-facts";
@@ -16,6 +17,8 @@ import { themeColor, themeOverride } from "./theme";
 export const ROUTES = [
   { path: "", label: "Home", nav: false, description: "" },
   { path: "fleet", label: "Fleet", nav: true, description: "The whole Crossroads fleet, from the Citation Mustang to the A380 and 777F: planning range, seats, base and the simulator model for every type." },
+  { path: "academy", label: "Academy", nav: true, description: "Crossroads normal flows, phase checklists and the optional Flight Coach companion." },
+  { path: "flight-coach", label: "Flight Coach", nav: false, description: "Download the Crossroads Flight Coach companion, including profiles, input events and the release test." },
   { path: "routes", label: "Network", nav: true, description: "Interactive route explorer: choose an airport to see its routes as great circles, with distance, block time and the aircraft that fly them." },
   { path: "destinations", label: "Destinations", nav: true, description: "Every airport on the Crossroads schedule." },
   { path: "services", label: "Services", nav: true, description: "Executive, Executive Charter, Group & Sports Charter and Cargo Charter divisions, with sample itineraries on real Crossroads routes." },
@@ -53,6 +56,7 @@ function currentLocation(): Location {
 function navSection(loc: Location): string {
   if (loc.page === "airport") return "destinations";
   if (loc.page === "type") return "fleet";
+  if (loc.page === "academyType") return "academy";
   if (loc.page === "route") return "routes";
   return loc.page;
 }
@@ -456,8 +460,14 @@ export function App() {
           <AirportPage key={loc.id} snapshot={snapshot} icao={loc.id} />
         ) : loc.page === "type" ? (
           <TypePage key={loc.id} snapshot={snapshot} code={loc.id} />
+        ) : loc.page === "academyType" ? (
+          <AcademyTypePage key={loc.id} code={loc.id} />
         ) : loc.page === "route" ? (
           <RoutePage key={loc.id} snapshot={snapshot} route={findRoute(snapshot, loc.id)} />
+        ) : path === "academy" ? (
+          <AcademyIndexPage />
+        ) : path === "flight-coach" ? (
+          <FlightCoachPage />
         ) : path === "destinations" ? (
           <DestinationsPage snapshot={snapshot} />
         ) : path === "plan" ? (
