@@ -47,4 +47,20 @@ describe("public academy and Flight Coach", () => {
     expect(STUB_PAGES.some((page) => page.path === "academy")).toBe(true);
     expect(STUB_PAGES.some((page) => page.path === "flight-coach")).toBe(true);
   });
+
+  it("keeps the four resolved type-specific procedures consistent", () => {
+    const byCode = Object.fromEntries(ACADEMY_TYPES.map((entry) => [entry.code, entry.body]));
+    expect(byCode.E55P).toContain("Autopilot on at 600 ft above the ground");
+    expect(byCode.E55P).toContain("Autopilot on no lower than 600 ft above the ground");
+    expect(byCode.E55P).not.toContain("Autopilot on at 400 ft above the ground");
+    expect(byCode.PRM1).toContain("ENGINE rotary switch to START");
+    expect(byCode.PRM1).toContain("about 10 % N2");
+    expect(byCode.PRM1).toContain("about 12 % N2");
+    expect(byCode.PRM1).not.toContain("press its START button");
+    expect(byCode.B752).toContain("begin reducing toward reverse idle around 80 kt");
+    expect(byCode.B752).toContain("fully stowed by 60 kt");
+    expect(byCode.MD11).toContain("at 80 kt smoothly move the reverse thrust levers");
+    expect(byCode.MD11).toContain("reaching forward idle by 60 kt");
+  });
+
 });
