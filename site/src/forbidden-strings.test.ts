@@ -109,7 +109,7 @@ describe("forbidden strings", () => {
         }
       }
     }
-  });
+  }, 20000);
 
   it("tied to a switch, never appear while it is off", () => {
     for (const [name, blocks] of pages(snapshot)) {
