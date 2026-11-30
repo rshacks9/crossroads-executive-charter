@@ -15,6 +15,7 @@ const { ROUTES } = await import("./App");
 const { PilotsPage } = await import("./pages");
 const { HandbookPage } = await import("./info");
 const { PRIVACY_PARAGRAPHS, PrivacyPage } = await import("./privacy");
+const { AcademyIndexPage, FlightCoachPage } = await import("./academy");
 
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf-8");
 const snapshot: Snapshot = JSON.parse(read("../public/data/snapshot.json"));
@@ -52,6 +53,8 @@ describe("static page stubs", () => {
       join: text(renderToString(createElement(PilotsPage, { snapshot }))),
       privacy: text(renderToString(createElement(PrivacyPage))),
       handbook: text(renderToString(createElement(HandbookPage, { snapshot }))),
+      academy: text(renderToString(createElement(AcademyIndexPage))),
+      "flight-coach": text(renderToString(createElement(FlightCoachPage))),
     };
     expect(STUB_PAGES.find((p) => p.path === "join")?.lede).toBe(FREE);
     expect(STUB_PAGES.find((p) => p.path === "privacy")?.lede).toBe(PRIVACY_PARAGRAPHS[0]);

@@ -10,7 +10,7 @@ import type { Tour } from "./content";
 // ------------------------------------------------------------------ routing
 
 export const PAGES = [
-  "", "fleet", "routes", "destinations", "services", "plan", "live", "careers", "handbook",
+  "", "fleet", "academy", "flight-coach", "routes", "destinations", "services", "plan", "live", "careers", "handbook",
   "resources", "stats", "crew", "news", "about", "pilots", "privacy", "leaderboard",
 ] as const;
 export type PagePath = (typeof PAGES)[number];
@@ -19,6 +19,7 @@ export type Location =
   | { page: PagePath }
   | { page: "airport"; id: string }
   | { page: "type"; id: string }
+  | { page: "academyType"; id: string }
   | { page: "route"; id: string }
   | { page: "notfound"; raw: string };
 
@@ -35,6 +36,7 @@ export function parseLocation(hash: string): Location {
     if (/^[A-Z0-9]{2,8}$/.test(clean)) {
       if (key === "airport" || key === "destinations") return { page: "airport", id: clean };
       if (key === "fleet" || key === "type") return { page: "type", id: clean };
+      if (key === "academy") return { page: "academyType", id: clean };
       if (key === "route" || key === "routes") return { page: "route", id: clean };
     }
     return { page: "notfound", raw };
