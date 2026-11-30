@@ -685,7 +685,8 @@ export function RoutePage({ snapshot, route }: PageProps & { route: Route | unde
               <tr><th scope="row">Tags</th><td>{route.tags.length ? route.tags.map((t) => <span key={t} className="tag">{t.replace(/-/g, " ")}</span>) : "—"}</td></tr>
             </tbody>
           </table>
-          <SectionHead eyebrow="Fleet" title="Aircraft for this route" />
+          <SectionHead eyebrow="Fleet" title={`${route.types.length} aircraft types for this route`} />
+          <p className="fineprint">Every public type whose planning range covers this leg is listed. No additional role or base filter applies.</p>
           <ul className="route-types">
             {route.types.map((t) => {
               const info = FLEET_INFO[t];
@@ -817,7 +818,7 @@ export function PlanPage({ snapshot }: PageProps) {
                 {!anyScheduled && pair.length ? <p className="fineprint">The scheduled routes above are flown by other types than the best match.</p> : null}
               </div>
             </div>
-            <p className="fineprint">Matches use rounded Crossroads planning ranges and the seat or payload figures in vAMSYS. Block estimates are still-air (cruise speed plus 25 minutes). Base rules still apply when booking: light and mid-size jets from KTYQ, everything larger from KIND. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm. The Piper M600 flies only its own hop, between Westfield-Barnes and Hartford. Always dispatch with SimBrief.</p>
+            <p className="fineprint">Matches use rounded Crossroads planning ranges and the seat or payload figures in vAMSYS. Block estimates are still-air (cruise speed plus 25 minutes). Route options use planning range only: every public type that covers the leg is eligible, with no additional base, runway or role filter. Always dispatch with SimBrief.</p>
           </>
         )}
       </section>
@@ -871,7 +872,7 @@ AFTER LANDING
 
 /** The handbook in brief on Resources. The section heading counts this list. */
 const SOP_BRIEF: ReactNode[] = [
-  <><strong>Right base, right aircraft.</strong> Light and mid-size jets at KTYQ, everything larger at KIND. The Piper M500 turboprop flies the shorter executive routes. The Piper M600 flies only its own hop, between Westfield-Barnes and Hartford.</>,
+  <><strong>Right base, right aircraft.</strong> Light and mid-size jets at KTYQ, everything larger at KIND. The Piper M500 turboprop flies the shorter executive routes. Each route lists every public aircraft type whose planning range covers the leg.</>,
   <><strong>Gate to gate with <a href={PEGASUS_URL} rel="noopener">Pegasus</a>.</strong> No slew, time acceleration or in-flight refuelling.</>,
   <><strong>45 minutes final reserve</strong> on every flight. Dispatch with SimBrief.</>,
   <><strong>Stabilised or go around:</strong> 1,000 ft in cloud, 500 ft visual.</>,

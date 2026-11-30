@@ -62,21 +62,14 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual({f["code"] for f in self.snapshot["fleet"]}, types)
         self.assertEqual(self.snapshot["hubs"][0]["airports"], ["KIND", "KTYQ"])
 
-    def test_hub_rule_small_jets_ktyq_everything_else_kind(self):
-        # KTYQ takes the two Piper turboprops (M500 and M600) and light and mid jets up to Citation X size;
-        # KIND takes everything bigger. Exceptions: CRX733/734, the base-to-base positioning leg flown by
-        # the KTYQ jets, and CRX753/754, the KIND-KDFW pair the owner asked for in the Mustang and CJ4.
-        small = {"P46T", "M600", "C510", "PRM1", "C25C", "LJ35", "E55P", "H25B", "C680", "C750"}
+    def test_every_public_type_within_range_is_on_each_route(self):
+        # The owner rule is range only: no base, runway, role or passenger/cargo filter. GLEX stays hidden.
+        text = (ROOT.parent / "site" / "src" / "content.ts").read_text(encoding="utf-8")
+        ranges = {c: int(v) for c, v in re.findall(r"^  ([A-Z0-9]{4}): \{\n(?:    .*\n)*?    range_nm: (\d+),", text, re.MULTILINE)}
         for route in self.snapshot["routes"]:
-            ends = {route["from"], route["to"]}
-            if ends == {"KTYQ", "KIND"} or route["callsign"] in ("CRX753", "CRX754"):
-                self.assertTrue(set(route["types"]) <= small, route)
-                continue
-            if "KTYQ" in ends:
-                self.assertTrue(set(route["types"]) <= small, route)
-            if "KIND" in ends:
-                self.assertTrue(set(route["types"]).isdisjoint(small), route)
-        self.assertNotIn("GLEX", small)
+            expected = [f["code"] for f in self.snapshot["fleet"] if ranges[f["code"]] >= route["distance_nm"]]
+            self.assertEqual(sorted(route["types"]), sorted(expected), f"{route['callsign']} at {route['distance_nm']} nm")
+            self.assertNotIn("GLEX", route["types"])
 
     def test_weekly_group_flight_from_the_config(self):
         # Sundays at 20:00 UTC, window to 21:30 UTC; the first date is set once the first Sunday Event reads back.
@@ -91,14 +84,6 @@ class PreviewTests(unittest.TestCase):
             expected = sorted(r["Callsign"] for r in self.rows if code in row_codes(r))
             shown = sorted(r["callsign"] for r in self.snapshot["routes"] if code in r["types"])
             self.assertEqual(shown, expected, code)
-        # The M500 stays off the mountain fields and London City; the Sovereign+ off London City and Santa Monica.
-        mountain = {"KASE", "KEGE", "KJAC", "KSUN", "KMTJ", "KHDN", "KBZN", "KTRK", "EGLC"}
-        for route in self.snapshot["routes"]:
-            ends = {route["from"], route["to"]}
-            if "P46T" in route["types"]:
-                self.assertTrue(mountain.isdisjoint(ends), route)
-            if "C680" in route["types"]:
-                self.assertTrue({"EGLC", "KSMO"}.isdisjoint(ends), route)
 
     def test_fleet_capacity_matches_the_fleet_spec(self):
         # Type and Max Passengers (or Max Freight, kg) as specified in the v2 fleet spec. The Global 6000
@@ -134,10 +119,10 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(committed["schema"], self.snapshot["schema"])
         self.assertEqual(len(committed["routes"]), len(self.snapshot["routes"]))
 
-    def test_cargo_routes_flagged_and_freighters_only(self):
+    def test_cargo_routes_flagged_without_a_freighter_only_filter(self):
         cargo = [r for r in self.snapshot["routes"] if r["kind"] == "cargo"]
         self.assertEqual(len(cargo), sum(1 for r in self.rows if r["Type"] == "cargo"))
-        self.assertTrue(all(set(r["types"]) <= {"MD11", "A306", "B77L"} for r in cargo))
+        # The separate range-completeness test covers passenger and cargo types alike.
 
     def test_divisions_cover_every_fleet_exactly_once(self):
         divisions = self.snapshot["airline"]["divisions"]
