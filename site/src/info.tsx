@@ -335,14 +335,14 @@ export function HandbookPage({ snapshot }: PageProps) {
             <div className="two-up">
               <div className="mini-card">
                 <h3>KTYQ · Indianapolis Executive</h3>
-                <p>Light and mid-size jets up to Citation X size: {ktyq.join(", ")}. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm.</p>
+                <p>Home of the light and mid-size jets up to Citation X size: {ktyq.join(", ")}. Route aircraft options are set by planning range, not by this home-base assignment.</p>
               </div>
               <div className="mini-card">
                 <h3>KIND · Indianapolis International</h3>
                 <p>Everything bigger: the Longitude, Gulfstreams, E-Jets, 757, Airbus VIP jets and all freighters.</p>
               </div>
             </div>
-            <p>A few executive legs run point-to-point away from base (Teterboro–Boca Raton, Hanscom–Nantucket, Dallas–Van Nuys, Teterboro–Luton, Teterboro–Zurich, Shannon–London City, Van Nuys–Honolulu, and CRX701-series light-jet legs such as Teterboro–Miami Executive, Morristown–Nantucket and Santa Monica–Las Vegas). Fly them as positioning or one-way trips. The Piper M600 flies only its own pair, CRX751/752 between Westfield-Barnes and Hartford: jumpseat to Westfield-Barnes (KBAF) or Hartford (KBDL) in Phoenix to fly it.</p>
+            <p>A few executive legs run point-to-point away from base (Teterboro–Boca Raton, Hanscom–Nantucket, Dallas–Van Nuys, Teterboro–Luton, Teterboro–Zurich, Shannon–London City, Van Nuys–Honolulu, and CRX701-series light-jet legs such as Teterboro–Miami Executive, Morristown–Nantucket and Santa Monica–Las Vegas). Fly them as positioning or one-way trips. Every route lists all public aircraft types whose planning range covers the leg; bases identify the fleet's home airports, not an additional route restriction.</p>
           </section>
 
           <section id="hb-fuel" className="hb-section" tabIndex={-1}>

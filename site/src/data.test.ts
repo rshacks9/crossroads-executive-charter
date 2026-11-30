@@ -135,7 +135,8 @@ describe("routes and divisions", () => {
     expect(filterRoutes(routes, "kteb", "").every((r) => r.from === "KTEB" || r.to === "KTEB")).toBe(true);
     expect(filterRoutes(routes, "CRX101", "").map((r) => r.flight_number)).toEqual(["CX101"]);
     expect(filterRoutes(routes, "", "MD11").every((r) => r.types.includes("MD11"))).toBe(true);
-    expect(filterRoutes(routes, "", "", cargo).every((r) => r.kind === "cargo")).toBe(true);
+    expect(filterRoutes(routes, "", "", cargo).every((r) => r.types.some((t) => cargo!.fleets.includes(t)))).toBe(true);
+    expect(filterRoutes(routes, "", "", cargo).some((r) => r.kind !== "cargo")).toBe(true);
     expect(filterRoutes(routes, "", "")).toHaveLength(routes.length);
   });
 
@@ -175,9 +176,9 @@ describe("routes and divisions", () => {
     const p2p = filterRoutes(routes, "", "", undefined, POINT_TO_POINT, bases);
     expect(p2p.map((r) => r.callsign)).toContain("CRX171");
     expect(p2p.every((r) => routeBase(r, bases) === "")).toBe(true);
-    // KTYQ only takes its jets, up to Citation X size, and the Piper M500; the Piper M600 flies its own hop away from KTYQ.
-    const small = new Set(["P46T", "C510", "PRM1", "C25C", "LJ35", "E55P", "H25B", "C680", "C750"]);
-    expect(ktyq.every((r) => r.types.every((t) => small.has(t)))).toBe(true);
+    // The M600 is based at KTYQ and, like every public type, is eligible whenever its range covers the leg.
+    expect(ktyq.some((r) => r.types.includes("M600"))).toBe(true);
+    expect(ktyq.every((r) => r.types.every((t) => snapshot.fleet.some((f) => f.code === t)))).toBe(true);
   });
 
   it("summarises the network without counting the bases as destinations", () => {

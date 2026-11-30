@@ -13,10 +13,8 @@ export const AUTOMATION_DETAIL = "one of the founder's own flights, flown with h
 export const AUTOMATION_DISCLOSURE = "Some of the founder's own flights are flown with his automation tools, which he monitors.";
 
 /**
- * The types based at Indianapolis Executive (KTYQ): the light and mid-size jets that fly from it; the
- * Piper M500 turboprop, which flies the shorter KTYQ routes; and the Piper M600, listed there with the
- * Executive division although its only routes are its own hop between Westfield-Barnes (KBAF) and
- * Hartford (KBDL), CRX751/752. Everything else is based at KIND.
+ * Home-base assignments for the fleet. These do not add a route restriction: every public type is
+ * eligible on a route whenever its published planning range covers the great-circle distance.
  */
 export const KTYQ_TYPES = ["P46T", "M600", "C510", "PRM1", "C25C", "LJ35", "E55P", "H25B", "C680", "C750"] as const;
 
@@ -44,13 +42,13 @@ export const FLEET_INFO: Record<string, FleetInfo> = {
     role: "Single-engine turboprop",
     range_nm: 800,
     cruise_kt: 250,
-    blurb: "The smaller of our two Piper turboprops, flown single-pilot. It flies the shorter executive routes, up to about 800 nm, but not the mountain fields.",
+    blurb: "The smaller of our two Piper turboprops, flown single-pilot. It is an option on every public route of 800 nm or less.",
   },
   M600: {
     role: "Single-engine turboprop",
     range_nm: 1100,
     cruise_kt: 260,
-    blurb: "The larger of our two Piper turboprops, flown single-pilot. It flies the short hop between Westfield-Barnes and Bradley International at Hartford.",
+    blurb: "The larger of our two Piper turboprops, flown single-pilot. It is an option on every public route of 1,100 nm or less.",
   },
   C510: {
     role: "Entry light jet",
@@ -221,9 +219,9 @@ export const SERVICES: Service[] = [
       // No count of types: the fleet page counts them once the fleet has read back from vAMSYS.
       "Light and mid-size jets at KTYQ, from the Mustang to the Citation\u00a0X",
       "Longitude, G650 and G700 at KIND for coast-to-coast and transatlantic trips",
-      "The Piper M500 turboprop on the shorter executive routes, up to about 800 nm",
-      "The Piper M600 turboprop on its own hop between Westfield-Barnes and Hartford",
-      "Ski fields (Aspen, Vail) are off-limits to the Mustang, the Premier and the M500",
+      "Every public aircraft type is an option when its planning range covers the leg",
+      "Route pages list every eligible type and its percentage of planning range",
+      "No additional base, runway or passenger/cargo filter narrows those route options",
       "Short hops under an hour for when you have one evening to fly",
     ],
     itinerary: {
@@ -340,7 +338,7 @@ export const FLIGHT_NUMBER_BLOCKS: { block: string; use: string; base: string }[
   { block: "CRX401–499", use: "Executive, large-cabin jets (incl. point-to-point legs)", base: "KIND" },
   { block: "CRX501–599", use: "International and long-range (incl. point-to-point legs)", base: "KIND" },
   { block: "CRX601–699", use: "Cargo charter", base: "KIND" },
-  { block: "CRX701–799", use: "Executive, light and mid-size jets and the Piper M500 (overflow block, incl. point-to-point legs), and CRX751/752, the Piper M600's own hop between Westfield-Barnes and Hartford", base: "KTYQ" },
+  { block: "CRX701–799", use: "Executive overflow and point-to-point legs; every public type is eligible when its planning range covers the leg", base: "KTYQ" },
 ];
 
 export const COST_INDEX: { group: string; types: string; guidance: string }[] = [
@@ -372,7 +370,7 @@ export const LANDING_RATES: { band: string; label: string; tone: "good" | "ok" |
 ];
 
 export const SOP_RULES: { title: string; body: string; link?: { href: string; label: string } }[] = [
-  { title: "Right base, right aircraft", body: "Light and mid-size jets, from the Mustang to the Citation X, start and end at Indianapolis Executive, KTYQ. Everything larger works from Indianapolis International, KIND. The Piper M500 turboprop flies the shorter executive routes, up to about 800 nm, but not the mountain fields. The Piper M600 turboprop flies only its own hop, between Westfield-Barnes and Hartford. Book a route that matches the aircraft." },
+  { title: "Right base, right aircraft", body: "KTYQ and KIND are the fleet's home bases, not an extra route restriction. Every route offers all public aircraft types whose planning range covers the leg, with no additional base, runway or passenger/cargo filter. The route page lists the eligible types; book one of those and dispatch with SimBrief." },
   { title: "Gate to gate with Pegasus", link: { href: PEGASUS_URL, label: "Pegasus ACARS guide (vAMSYS docs)" }, body: "Start Pegasus before engine start and leave it running until the engines are off at the gate. No slew, no time acceleration, no in-flight refuelling. If real life calls on an offline flight, pause and say so in your PIREP comments. On VATSIM, never pause a connected aircraft. If you must step away, disconnect first; under active ATC, a short break needs the controller's express permission." },
   { title: "Stabilised or go around", body: "On speed, on path and configured by 1,000 ft above the airport in cloud and 500 ft in visual conditions. If you aren't, go around. Nobody is penalised for a go-around." },
   { title: "Speed and altitude discipline", body: "250 kt below 10,000 ft in the US unless ATC says otherwise. Respect published SID and STAR restrictions and any noise abatement procedure published for the airport." },

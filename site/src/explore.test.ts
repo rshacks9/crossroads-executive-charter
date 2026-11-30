@@ -183,16 +183,13 @@ describe("fleet", () => {
     for (const f of snapshot.fleet) expect(FLEET_INFO[f.code], f.code).toBeDefined();
   });
 
-  it("schedules no type on a route longer than its planning range", () => {
-    const over: string[] = [];
+  it("offers every public type whose planning range covers each route, with no other filter", () => {
     for (const route of snapshot.routes) {
-      if (route.distance_nm == null) continue;
-      for (const code of route.types) {
-        const range = FLEET_INFO[code]?.range_nm;
-        if (range != null && route.distance_nm > range) over.push(`${route.callsign ?? `${route.from}-${route.to}`} ${code} ${route.distance_nm}/${range} nm`);
-      }
+      expect(route.distance_nm, route.callsign ?? undefined).not.toBeNull();
+      const expected = snapshot.fleet.filter((f) => (FLEET_INFO[f.code]?.range_nm ?? 0) >= route.distance_nm!).map((f) => f.code);
+      expect([...route.types].sort(), `${route.callsign} at ${route.distance_nm} nm`).toEqual(expected.sort());
+      expect(route.types).not.toContain("GLEX");
     }
-    expect(over).toEqual([]);
   });
 
   it("centres the range ring on the base unless no route touches it, then on the busiest airport", () => {
@@ -200,7 +197,7 @@ describe("fleet", () => {
     expect(busiestAirport([])).toBeNull();
     expect(busiestAirport([leg("KBDL", "KBAF"), leg("KBAF", "KBDL")])).toBe("KBAF");
     expect(busiestAirport([leg("KIND", "KLAX"), leg("KLAX", "KSFO")])).toBe("KLAX");
-    expect(ringCentre("KTYQ", routesForType(snapshot, "M600"))).toBe("KBAF");
+    expect(ringCentre("KTYQ", routesForType(snapshot, "M600"))).toBe("KTYQ");
     expect(ringCentre("KTYQ", routesForType(snapshot, "C750"))).toBe("KTYQ");
     expect(ringCentre("KTYQ", [])).toBe("KTYQ");
     // A type whose routes touch its base keeps its ring there.

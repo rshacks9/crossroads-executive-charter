@@ -66,11 +66,10 @@ describe("pages render from the snapshot", () => {
     }
   });
 
-  it("draws the M600's range ring at Westfield-Barnes, where it flies, and keeps the base as KTYQ", () => {
+  it("draws the M600's range ring at its KTYQ base now that it flies throughout the network", () => {
     const m600 = text(renderToString(<TypePage snapshot={snapshot} code="M600" />));
-    expect(m600).toContain("1,100 nm from KBAF");
-    expect(m600).toContain("planning range from KBAF");
-    expect(m600).not.toContain("nm from KTYQ");
+    expect(m600).toContain("1,100 nm from KTYQ");
+    expect(m600).toContain("planning range from KTYQ");
     expect(m600).toContain("Base KTYQ");
     const c750 = text(renderToString(<TypePage snapshot={snapshot} code="C750" />));
     expect(c750).toContain("2,900 nm from KTYQ");
@@ -1055,7 +1054,8 @@ describe("route meta descriptions", () => {
     const short = findRoute(snapshot, "CRX751");
     const long = findRoute(snapshot, "CRX445");
     if (!short || !long) throw new Error("CRX751 or CRX445 is missing");
-    expect(routeDescription(short, snapshot)).toMatch(/Planned for 1 aircraft type[.]$/);
+    expect(routeDescription(short, snapshot)).toMatch(/Planned for 22 aircraft types[.]$/);
+    expect(routeDescription({ ...short, types: [short.types[0]!] }, snapshot)).toMatch(/Planned for 1 aircraft type[.]$/);
     expect(routeDescription(long, snapshot)).toContain(`, ${formatNumber(long.distance_nm)} nm, about `);
     expect(long.distance_nm).toBeGreaterThanOrEqual(1000);
     expect(routeDescription(long, snapshot)).toMatch(/\d,\d{3} nm/);
@@ -1136,91 +1136,32 @@ describe("the weekly group flight", () => {
   });
 });
 
-describe("the KTYQ base rule", () => {
-  // KTYQ is where the light and mid-size jets fly from. The Piper M600 is listed there with the
-  // Executive division, but its only routes are its own hop between Westfield-Barnes and Hartford,
-  // so no sentence that says what works from KTYQ names it: the M600 gets a sentence of its own.
-  const M600 = /\bM600\b/;
-  const KTYQ = /\b(KTYQ|Indianapolis Executive)\b/;
-  // How the site words the base rule: what KTYQ takes or fits, what works, lives or starts there, and
-  // everything larger at KIND.
-  const RULE = /everything (larger|bigger)|larger aircraft|base rules?|right base|\btakes\b|sized for|fits our|\b(work|works|live|lives|start|starts)\b/i;
-  // Sentences within each block (paragraph, list item, cell, heading), so neighbouring cards never run into one sentence.
-  const BLOCK_END = /<\/(?:p|li|h[1-6]|dd|dt|td|th|caption|figcaption|summary|div|section|article|aside|header|footer|nav|ul|ol|dl|table|tr|blockquote)>/i;
-  const ruleSentences = (html: string) =>
-    html.split(BLOCK_END).flatMap((block) => text(block).trim().split(/(?<=[.!?])\s+/)).filter((s) => KTYQ.test(s) && RULE.test(s));
+describe("range-based route aircraft eligibility", () => {
   const touchesKtyq = (code: string) => snapshot.routes.filter((r) => r.types.includes(code) && (r.from === "KTYQ" || r.to === "KTYQ"));
 
-  it("is where the jets fly from; the M600 listed there flies only its own hop", () => {
+  it("keeps home-base assignments while allowing the M600 throughout its range", () => {
     expect(baseFor("M600")).toBe("KTYQ");
     expect([...KTYQ_JETS]).toEqual(KTYQ_TYPES.filter((code) => !["M600", "P46T"].includes(code)));
-    // The Piper M500 turboprop is a KTYQ type that does fly from KTYQ, but it is not one of the jets.
     expect(touchesKtyq("P46T").length).toBeGreaterThan(0);
-    expect(FLEET_INFO.P46T!.role).toMatch(/turboprop/i);
-    expect(KTYQ_JETS).toContain("C680");
-    expect(baseFor("C680")).toBe("KTYQ");
-    for (const code of KTYQ_JETS) {
-      expect(touchesKtyq(code).length, code).toBeGreaterThan(0);
-      expect(FLEET_INFO[code]?.role, code).not.toMatch(/turboprop/i);
-    }
-    expect(touchesKtyq("M600")).toHaveLength(0);
-    expect(snapshot.routes.filter((r) => r.types.includes("M600")).map((r) => `${r.callsign} ${r.from}-${r.to}`)).toEqual(["CRX751 KBAF-KBDL", "CRX752 KBDL-KBAF"]);
+    expect(touchesKtyq("M600").length).toBeGreaterThan(0);
+    expect(snapshot.routes.filter((r) => r.types.includes("M600")).length).toBeGreaterThan(2);
     expect(FLEET_INFO.M600!.role).toMatch(/turboprop/i);
+    for (const code of KTYQ_JETS) expect(touchesKtyq(code).length, code).toBeGreaterThan(0);
   });
 
-  it("never names the M600 where a page says what works from KTYQ", () => {
-    const pages: [string, string][] = [
-      ["home", renderToString(<HomePage snapshot={snapshot} />)],
-      ["fleet", renderToString(<FleetPage snapshot={snapshot} />)],
-      ["pilots", renderToString(<PilotsPage snapshot={snapshot} />)],
-      ["services", renderToString(<ServicesPage snapshot={snapshot} />)],
-      ["careers", renderToString(<CareersPage snapshot={snapshot} />)],
-      ["handbook", renderToString(<HandbookPage snapshot={snapshot} />)],
-      ["about", renderToString(<AboutPage snapshot={snapshot} />)],
-      ["news", renderToString(<NewsPage snapshot={snapshot} />)],
-      ["resources", renderToString(<ResourcesPage snapshot={snapshot} />)],
-      ["plan", renderToString(<PlanPage snapshot={snapshot} />)],
-      ["airport", renderToString(<AirportPage snapshot={snapshot} icao="KTYQ" />)],
-    ];
-    const stating: string[] = [];
-    for (const [name, html] of pages) {
-      for (const sentence of ruleSentences(html)) {
-        stating.push(name);
-        expect(sentence, name).not.toMatch(M600);
-      }
+  it("lists exactly the public types with enough planning range on every route page", () => {
+    for (const route of snapshot.routes) {
+      const expected = snapshot.fleet.filter((f) => FLEET_INFO[f.code]!.range_nm >= route.distance_nm!).map((f) => f.code);
+      expect([...route.types].sort(), route.callsign ?? undefined).toEqual(expected.sort());
+      const html = text(renderToString(<RoutePage snapshot={snapshot} route={route} />));
+      expect(html).toContain(`${expected.length} aircraft types for this route`);
+      expect(html).toContain("Every public type whose planning range covers this leg is listed");
     }
-    // The scan finds the rule wherever the site states it, so a page cannot pass by saying it differently.
-    for (const name of ["home", "fleet", "pilots", "handbook", "about", "resources", "plan"]) expect(stating, name).toContain(name);
-    // It catches the wording it replaced.
-    for (const old of [
-      "Light and mid-size aircraft, from the Piper M600 to the Citation X, start and end at Indianapolis Executive, KTYQ.",
-      "KTYQ takes light and mid-size aircraft, from the Piper M600 to the Citation X.",
-      "Light and mid-size aircraft (Piper M600, Mustang, Premier IA, CJ4, Learjet 35A, Phenom 300E, Hawker 800XP, Citation X) work from Indianapolis Executive, KTYQ.",
-    ]) expect(ruleSentences(`<p>${old}</p>`).some((s) => M600.test(s)), old).toBe(true);
   });
 
-  it("says where the M600 flies wherever the rule is set out in full", () => {
+  it("explains the range rule without reviving the retired M600-only restriction", () => {
     const rule = SOP_RULES.find((r) => r.title === "Right base, right aircraft");
-    // A base-rule NOTAM, once the new airline's NOTAM is published, says it in full too.
-    const notam = NEWS.find((n) => n.kind === "NOTAM" && n.title.startsWith("Base rule"));
-    const executive = snapshot.airline.divisions.find((d) => d.base === "KTYQ");
-    const service = SERVICES.find((s) => s.division === executive?.name);
-    if (!rule || !executive || !service) throw new Error("the base rule or the Executive division is missing");
-    const faq = text(renderToString(<PilotsPage snapshot={snapshot} />));
-    const handbook = text(renderToString(<HandbookPage snapshot={snapshot} />));
-    for (const copy of [rule.body, ...(notam ? [notam.body] : []), executive.summary ?? "", service.points.join(" | "), faq, handbook]) {
-      expect(copy).toMatch(/Piper M600[^.|]* between Westfield-Barnes and Hartford/);
-      // The Piper M500 gets its own sentence too, after the jets and before the M600.
-      expect(copy).toMatch(/Piper M500 turboprop[^.|]* shorter executive routes/);
-    }
-    expect(handbook).toContain("The Piper M600 flies only its own pair, CRX751/752 between Westfield-Barnes and Hartford");
-    for (const line of [...(notam ? [notam.title] : []), service.pitch]) expect(line).toMatch(/\bjets\b/);
-  });
-
-  it("says the M600 flies only its own hop while, and only while, the schedule gives it exactly CRX751/752", () => {
-    const m600 = snapshot.routes.filter((r) => r.types.includes("M600")).map((r) => r.callsign ?? "").sort();
-    const ownHop = m600.join() === "CRX751,CRX752";
-    // Every way the site says it: "flies only its own hop/pair", "its own hop", the blurb's "short hop".
+    expect(rule?.body).toMatch(/planning range/i);
     const OWN = /M600[^.|]*(only its own|its own hop|own hop|own pair)|flies the short hop between Westfield-Barnes/;
     const copy = [
       ...SOP_RULES.map((r) => r.body),
@@ -1229,14 +1170,7 @@ describe("the KTYQ base rule", () => {
       ...snapshot.airline.divisions.map((d) => d.summary ?? ""),
       ...[PilotsPage, HandbookPage, ResourcesPage, FleetPage, HomePage, PlanPage].map((Page) => text(renderToString(<Page snapshot={snapshot} />))),
     ];
-    const claims = copy.filter((c) => OWN.test(c));
-    if (ownHop) {
-      expect(claims.length).toBeGreaterThan(0);
-    } else {
-      // Once the route file gives the M600 more routes, every one of these sentences is rewritten in the same
-      // commit (the site.config.json summaries too: test_preview.py checks them).
-      expect(claims).toEqual([]);
-    }
+    expect(copy.filter((c) => OWN.test(c))).toEqual([]);
   });
 });
 
