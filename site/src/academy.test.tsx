@@ -63,4 +63,23 @@ describe("public academy and Flight Coach", () => {
     expect(byCode.MD11).toContain("reaching forward idle by 60 kt");
   });
 
+  it("uses verified range summaries and removes retired route restrictions", () => {
+    const expected: Record<string, [number, number]> = {
+      P46T: [800, 158], M600: [1100, 214], C510: [950, 190], PRM1: [1150, 227],
+      LJ35: [1700, 300], E55P: [1950, 304], H25B: [2300, 308], C680: [2400, 308],
+      C750: [2900, 316], C700: [3300, 322], GLF6: [6500, 374], GA7C: [7000, 374],
+      BCS3: [3000, 318], A346: [7000, 374], A388: [7500, 374], E190: [1900, 304],
+      B752: [3500, 332], A306: [2400, 308], MD11: [4000, 356], B77L: [4800, 364],
+    };
+    const retired = ["never flies to our mountain airports", "no mountain airports", "never Teterboro", "only to runways", "only onto runways", "only airliner", "own hop", "own pair", "v2 network plan"];
+    expect(Object.keys(expected).sort()).toEqual([...EXPECTED].sort());
+    for (const entry of ACADEMY_TYPES) {
+      const [range, count] = expected[entry.code]!;
+      expect(entry.body).toContain(`planning range of ${range.toLocaleString("en-US")} nm`);
+      expect(entry.body).toContain(`eligible on ${count} of the 374 live routes`);
+      expect(entry.body).toContain("no role, base, runway or passenger/cargo filter");
+      for (const phrase of retired) expect(entry.body).not.toContain(phrase);
+    }
+  });
+
 });
