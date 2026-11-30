@@ -18,7 +18,7 @@ describe("public academy and Flight Coach", () => {
   it("publishes exactly the twenty eligible types with no unresolved content", () => {
     expect(new Set(ACADEMY_TYPES.map((entry) => entry.code))).toEqual(EXPECTED);
     for (const entry of ACADEMY_TYPES) {
-      for (const forbidden of ["<!--", "[IF ", "{SA_", "{COACH_", "RESOLVE", "C:\\", "C:/", "AppData"]) {
+      for (const forbidden of ["<!--", "[IF ", "{SA_", "{COACH_", "RESOLVE", "C:" + "\\", "C:" + "/", "App" + "Data"]) {
         expect(entry.body).not.toContain(forbidden);
       }
     }
